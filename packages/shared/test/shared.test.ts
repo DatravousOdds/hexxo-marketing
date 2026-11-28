@@ -1,0 +1,76 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  DraftInputSchema, canTransition, isTerminal, fingerprint, canonicalJson,
+  STATUSES, type FingerprintInput,
+} from "../src/index.js";
+
+const base: FingerprintInput = {
+  kind: "post",
+  channel: "instagram",
+  scheduledFor: "2026-12-01T15:00:00Z",
+  content: { kind: "post", caption: "Sell fee-free in 2027", hashtags: ["#sneakers"] },
+  mediaSha256: ["a".repeat(64)],
+};
+
+test("fingerprint ignores key order", async () => {
+  const reordered = { mediaSha256: base.mediaSha256, content: base.content, scheduledFor: base.scheduledFor, channel: base.channel, kind: base.kind };
+  assert.equal(await fingerprint(base), await fingerprint(reordered));
+});
+
+test("fingerprint treats the same moment in two time zones as equal", async () => {
+  assert.equal(
+    await fingerprint(base),
+    await fingerprint({ ...base, scheduledFor: "2026-12-01T09:00:00-06:00" }),
+  );
+});
+
+test("fingerprint changes when caption, slot or media change", async () => {
+  const fp = await fingerprint(base);
+  assert.notEqual(fp, await fingerprint({ ...base, content: { ...base.content, caption: "Changed" } as typeof base.content }));
+  assert.notEqual(fp, await fingerprint({ ...base, scheduledFor: "2026-12-01T16:00:00Z" }));
+  assert.notEqual(fp, await fingerprint({ ...base, mediaSha256: ["b".repeat(64)] }));
+});
+
+test("canonicalJson drops undefined keys like JSON.stringify", () => {
+  assert.equal(canonicalJson({ b: 1, a: undefined }), '{"b":1}');
+});
+
+test("only the owner can approve, and nobody can jump pending -> posted", () => {
+  assert.ok(canTransition("pending", "approved", "owner"));
+  assert.ok(!canTransition("pending", "approved", "agent"));
+  assert.ok(!canTransition("pending", "approved", "system"));
+  assert.ok(!canTransition("pending", "posted", "system"));
+});
+
+test("terminal statuses have no way out", () => {
+  const terminal = STATUSES.filter(isTerminal);
+  assert.deepEqual(terminal, ["posted", "rejected", "expired"]);
+});
+
+const draft = {
+  weekOf: "2026-11-29",
+  agent: "social",
+  channel: "x",
+  scheduledFor: "2026-12-01T15:00:00Z",
+  content: { kind: "post", caption: "List by Dec 31, sell fee-free in 2027" },
+};
+
+test("a valid draft parses and gets defaults", () => {
+  const parsed = DraftInputSchema.parse(draft);
+  assert.deepEqual(parsed.media, []);
+});
+
+test("drafts are rejected for wrong channel, long caption, or clip without video", () => {
+  assert.equal(DraftInputSchema.safeParse({ ...draft, channel: "email" }).success, false);
+  assert.equal(DraftInputSchema.safeParse({ ...draft, content: { kind: "post", caption: "x".repeat(281) } }).success, false);
+  assert.equal(
+    DraftInputSchema.safeParse({ ...draft, channel: "tiktok", content: { kind: "clip", caption: "c", hook: "h" } }).success,
+    false,
+  );
+});
+
+test("an agent can't hand in an approved item", () => {
+  const parsed = DraftInputSchema.parse({ ...draft, status: "approved" });
+  assert.ok(!("status" in parsed));
+});

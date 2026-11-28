@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // DOM supplies the Web Crypto + TextEncoder types; both also exist in Node 22.
+    "lib": ["ES2022", "DOM"]
+  },
+  "include": ["src"]
+}

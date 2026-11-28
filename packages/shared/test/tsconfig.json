@@ -1,0 +1,7 @@
+{
+  // Tests run in Node, so they get Node's types. src/ does not, which keeps
+  // Node-only APIs out of code the browser also runs.
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": [".", "../src"]
+}
