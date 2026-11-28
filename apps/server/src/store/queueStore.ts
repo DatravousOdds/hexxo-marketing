@@ -19,14 +19,21 @@ export class TransitionError extends Error {
 }
 
 /**
+ * Extra facts saved with a move. `note` is the edit note, reject reason or
+ * error message, depending on the move. `externalUrl` is the live post's link.
+ */
+export type TransitionDetails = { note?: string; externalUrl?: string };
+
+/**
  * Where queue items live. Routes only talk to this interface, so swapping the
  * in-memory version for a Supabase one later changes no route or page code.
  * Methods are async even in memory because the database version will be.
  */
 export interface QueueStore {
-  list(filter?: { weekOf?: string; status?: Status }): Promise<QueueItem[]>;
+  /** `dueBy` keeps only items whose slot is at or before that moment. */
+  list(filter?: { weekOf?: string; status?: Status; dueBy?: Date }): Promise<QueueItem[]>;
   get(id: string): Promise<QueueItem | null>;
   /** Moves an item to a new status if TRANSITIONS allows it for this actor. */
-  transition(id: string, to: Status, by: Actor, note?: string): Promise<QueueItem>;
+  transition(id: string, to: Status, by: Actor, details?: TransitionDetails): Promise<QueueItem>;
   audit(itemId: string): Promise<AuditEntry[]>;
 }

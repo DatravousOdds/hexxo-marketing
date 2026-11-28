@@ -47,7 +47,7 @@ export function queueRouter(store: QueueStore): Router {
     try {
       const body = TransitionBody.safeParse(req.body);
       if (!body.success) return res.status(400).json({ error: z.prettifyError(body.error) });
-      const item = await store.transition(req.params.id, body.data.to, "owner", body.data.note);
+      const item = await store.transition(req.params.id, body.data.to, "owner", { note: body.data.note });
       res.json(item);
     } catch (e) {
       if (e instanceof TransitionError) return res.status(HTTP_FOR[e.code]).json({ error: e.message });

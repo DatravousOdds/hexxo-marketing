@@ -1,0 +1,89 @@
+import { test, mock } from "node:test";
+import assert from "node:assert/strict";
+import { MemoryQueueStore } from "../src/store/memoryStore.js";
+import { publishItem } from "../src/publish/publishItem.js";
+import { LATE_GRACE_MS } from "../src/publish/gate.js";
+import type { Sender } from "../src/publish/senders.js";
+
+const SLOT = "2026-12-01T09:00:00-06:00";
+const slot = new Date(SLOT);
+const URL = "https://www.instagram.com/p/abc123/";
+
+async function approvedIn(store: MemoryQueueStore) {
+  const item = await store.addDraft({
+    weekOf: "2026-11-29", agent: "social", channel: "instagram", scheduledFor: SLOT,
+    content: { kind: "post", caption: "Founding Sellers pay 0% fees in 2027" },
+  });
+  return store.transition(item.id, "approved", "owner");
+}
+
+test("posts at its slot, marking it 'sending' before the network call", async () => {
+  const store = new MemoryQueueStore();
+  const { id } = await approvedIn(store);
+  let statusDuringSend: string | undefined;
+  const send: Sender = async () => {
+    statusDuringSend = (await store.get(id))?.status;
+    return { externalUrl: URL };
+  };
+
+  const done = await publishItem(store, id, slot, send);
+
+  assert.equal(statusDuringSend, "publishing");
+  assert.equal(done?.status, "posted");
+  assert.equal(done?.externalUrl, URL);
+  assert.equal(done?.postedAt !== null, true);
+});
+
+test("a network error marks it failed and saves the message", async () => {
+  const store = new MemoryQueueStore();
+  const { id } = await approvedIn(store);
+  const done = await publishItem(store, id, slot, async () => { throw new Error("Instagram said no"); });
+  assert.equal(done?.status, "failed");
+  assert.equal(done?.lastError, "Instagram said no");
+});
+
+test("a missed post goes back to you unsent, with its approval removed", async () => {
+  const store = new MemoryQueueStore();
+  const { id } = await approvedIn(store);
+  const send = mock.fn<Sender>(async () => ({ externalUrl: URL }));
+
+  const done = await publishItem(store, id, new Date(slot.getTime() + LATE_GRACE_MS + 1), send);
+
+  assert.equal(send.mock.callCount(), 0);
+  assert.equal(done?.status, "pending");
+  assert.equal(done?.approvedFingerprint, null);
+  assert.equal(done?.lastError, "Missed its posting time.");
+});
+
+test("too early: nothing is sent and nothing changes", async () => {
+  const store = new MemoryQueueStore();
+  const { id } = await approvedIn(store);
+  const send = mock.fn<Sender>(async () => ({ externalUrl: URL }));
+
+  assert.equal(await publishItem(store, id, new Date(slot.getTime() - 1), send), null);
+  assert.equal(send.mock.callCount(), 0);
+  assert.equal((await store.get(id))?.status, "approved");
+});
+
+test("if saving 'posted' fails, the post stays on 'sending', never 'failed'", async () => {
+  class SaveFails extends MemoryQueueStore {
+    override async transition(...args: Parameters<MemoryQueueStore["transition"]>) {
+      if (args[1] === "posted") throw new Error("database down");
+      return super.transition(...args);
+    }
+  }
+  const store = new SaveFails();
+  const { id } = await approvedIn(store);
+
+  await assert.rejects(publishItem(store, id, slot, async () => ({ externalUrl: URL })));
+  assert.equal((await store.get(id))?.status, "publishing");
+});
+
+test("a fixed redraft doesn't carry the old error", async () => {
+  const store = new MemoryQueueStore();
+  const { id } = await approvedIn(store);
+  await publishItem(store, id, new Date(slot.getTime() + LATE_GRACE_MS + 1), async () => ({ externalUrl: URL }));
+
+  const revising = await store.transition(id, "revising", "owner", { note: "Move it to Friday" });
+  assert.equal(revising.lastError, null);
+});

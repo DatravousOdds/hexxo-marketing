@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import {
-  DraftInputSchema, canTransition, fingerprint,
+  DraftInputSchema, canTransition, fingerprintOf,
   type Actor, type DraftInput, type QueueItem, type Status,
 } from "@hexxo/shared";
-import { TransitionError, type AuditEntry, type QueueStore } from "./queueStore.js";
+import {
+  TransitionError, type AuditEntry, type QueueStore, type TransitionDetails,
+} from "./queueStore.js";
 
 /** Development store: data lives in this process and resets on restart. */
 export class MemoryQueueStore implements QueueStore {
@@ -25,13 +27,7 @@ export class MemoryQueueStore implements QueueStore {
       scheduledFor: draft.scheduledFor,
       content: draft.content,
       media,
-      fingerprint: await fingerprint({
-        kind: draft.content.kind,
-        channel: draft.channel,
-        scheduledFor: draft.scheduledFor,
-        content: draft.content,
-        mediaSha256: [...media].sort((a, b) => a.position - b.position).map((m) => m.sha256),
-      }),
+      fingerprint: await fingerprintOf({ ...draft, kind: draft.content.kind, media }),
       approvedFingerprint: null,
       approvedAt: null,
       revision: 1,
@@ -47,10 +43,11 @@ export class MemoryQueueStore implements QueueStore {
     return structuredClone(item);
   }
 
-  async list(filter: { weekOf?: string; status?: Status } = {}): Promise<QueueItem[]> {
+  async list(filter: { weekOf?: string; status?: Status; dueBy?: Date } = {}): Promise<QueueItem[]> {
     return [...this.items.values()]
       .filter((i) => !filter.weekOf || i.weekOf === filter.weekOf)
       .filter((i) => !filter.status || i.status === filter.status)
+      .filter((i) => !filter.dueBy || Date.parse(i.scheduledFor) <= filter.dueBy.getTime())
       .sort((a, b) => Date.parse(a.scheduledFor) - Date.parse(b.scheduledFor))
       .map((i) => structuredClone(i)); // callers can't mutate the store by accident
   }
@@ -60,7 +57,7 @@ export class MemoryQueueStore implements QueueStore {
     return item ? structuredClone(item) : null;
   }
 
-  async transition(id: string, to: Status, by: Actor, note?: string): Promise<QueueItem> {
+  async transition(id: string, to: Status, by: Actor, details: TransitionDetails = {}): Promise<QueueItem> {
     const item = this.items.get(id);
     if (!item) throw new TransitionError("not_found", "Item not found");
 
@@ -68,7 +65,7 @@ export class MemoryQueueStore implements QueueStore {
     if (!canTransition(from, to, by)) {
       throw new TransitionError("not_allowed", `${by} can't move an item from ${from} to ${to}`);
     }
-    const trimmed = note?.trim() || null;
+    const trimmed = details.note?.trim() || null;
     if (to === "revising" && !trimmed) {
       throw new TransitionError("note_required", "Say what to change so the agent can redraft");
     }
@@ -87,6 +84,14 @@ export class MemoryQueueStore implements QueueStore {
     }
     if (to === "revising") next.editNote = trimmed;
     if (to === "rejected") next.rejectReason = trimmed;
+    if (to === "posted") {
+      next.postedAt = now;
+      next.externalUrl = details.externalUrl ?? null;
+    }
+    // A note from the system is a problem report, and it belongs to the move
+    // that made it. Any other move clears it, so an old "missed its time"
+    // never shows on a fresh redraft.
+    next.lastError = by === "system" ? trimmed : null;
 
     this.items.set(id, next);
     this.log.push({

@@ -1,0 +1,45 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { AGENTS, KINDS, CHANNELS, STATUSES, ACTORS, TRANSITIONS } from "@hexxo/shared";
+
+// The database keeps its own copies of the shared lists and the move rules.
+// These tests fail the moment a copy drifts, instead of the database
+// refusing a legal move (or allowing an illegal one) in production.
+const dir = new URL("../../../supabase/migrations/", import.meta.url);
+const sql = readdirSync(dir)
+  .filter((f) => f.endsWith(".sql"))
+  .map((f) => readFileSync(new URL(f, dir), "utf8"))
+  .join("\n");
+
+const enumValues = (name: string) => {
+  const list = sql.match(new RegExp(`create type public\\.${name} as enum \\(([^)]*)\\)`))?.[1] ?? "";
+  return [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+};
+
+test("database lists match the shared lists", () => {
+  assert.deepEqual(enumValues("queue_agent"), [...AGENTS]);
+  assert.deepEqual(enumValues("queue_kind"), [...KINDS]);
+  assert.deepEqual(enumValues("queue_channel"), [...CHANNELS]);
+  assert.deepEqual(enumValues("queue_status"), [...STATUSES]);
+  assert.deepEqual(enumValues("queue_actor"), [...ACTORS]);
+});
+
+test("database moves match TRANSITIONS", () => {
+  const block = sql.match(/insert into public\.queue_moves[^;]*;/)?.[0] ?? "";
+  const inSql = [...block.matchAll(/\('(\w+)', '(\w+)', '(\w+)'\)/g)]
+    .map((m) => `${m[1]} -> ${m[2]} by ${m[3]}`)
+    .sort();
+  const inApp = Object.entries(TRANSITIONS)
+    .flatMap(([from, moves]) => moves.map((t) => `${from} -> ${t.to} by ${t.by}`))
+    .sort();
+  assert.deepEqual(inSql, inApp);
+});
+
+test("every queue table has RLS on and no grants for the public keys", () => {
+  for (const table of ["queue_moves", "queue_items", "queue_audit"]) {
+    assert.match(sql, new RegExp(`create table public\\.${table} `));
+    assert.match(sql, new RegExp(`alter table public\\.${table} enable row level security;`));
+  }
+  assert.match(sql, /revoke all on table public\.queue_moves, public\.queue_items, public\.queue_audit from anon, authenticated;/);
+});

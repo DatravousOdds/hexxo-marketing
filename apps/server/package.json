@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "typecheck": "tsc -p ."
+    "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
+    "typecheck": "tsc -p . && tsc -p test",
+    "test": "node --import tsx --test test/*.test.ts"
   },
   "dependencies": {
     "@hexxo/shared": "^0.0.0",

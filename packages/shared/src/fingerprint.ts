@@ -1,5 +1,6 @@
 import type { Channel, Kind } from "./enums.js";
 import type { Content } from "./content.js";
+import type { QueueItem } from "./queueItem.js";
 
 /** Exactly what the public sees, and when and where it goes out. Nothing else. */
 export type FingerprintInput = {
@@ -37,4 +38,22 @@ export async function fingerprint(input: FingerprintInput): Promise<string> {
   const bytes = new TextEncoder().encode(canonicalJson(normalized));
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Computes an item's fingerprint from its current fields. addDraft and the
+ * gate both call this, so they always build the hash input the same way.
+ * It copies the public fields one by one, so editing weekOf or agent never
+ * cancels an approval.
+ */
+export function fingerprintOf(
+  item: Pick<QueueItem, "kind" | "channel" | "scheduledFor" | "content" | "media">,
+): Promise<string> {
+  return fingerprint({
+    kind: item.kind,
+    channel: item.channel,
+    scheduledFor: item.scheduledFor,
+    content: item.content,
+    mediaSha256: [...item.media].sort((a, b) => a.position - b.position).map((m) => m.sha256),
+  });
 }

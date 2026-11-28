@@ -82,6 +82,14 @@ export function QueueCard({ item, onMove }: Props) {
       {item.status === "revising" && item.editNote && (
         <p className="mt-2 rounded bg-sky-500/10 p-2 text-xs text-sky-200">Your note: {item.editNote}. Waiting for the redraft.</p>
       )}
+      {item.status === "handed_off" && !item.lastError && (
+        <p className="mt-2 rounded bg-violet-500/10 p-2 text-xs text-violet-200">Time to post this yourself. Press Mark posted once it's up.</p>
+      )}
+      {item.lastError && (
+        <p className="mt-2 rounded bg-amber-500/10 p-2 text-xs text-amber-200">
+          {item.status === "failed" ? "Couldn't post: " : ""}{item.lastError}
+        </p>
+      )}
       {item.status === "rejected" && item.rejectReason && (
         <p className="mt-2 text-xs text-neutral-500">Rejected: {item.rejectReason}</p>
       )}

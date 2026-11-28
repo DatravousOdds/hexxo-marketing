@@ -26,6 +26,7 @@ export const TRANSITIONS: Record<Status, ReadonlyArray<{ to: Status; by: Actor }
   publishing: [
     { to: "posted", by: "system" },
     { to: "failed", by: "system" },
+    { to: "handed_off", by: "system" }, // stuck: you check whether it went out. Not "failed", whose Retry could post twice.
   ],
   failed: [
     { to: "approved", by: "owner" },  // retry the same, already-approved version
