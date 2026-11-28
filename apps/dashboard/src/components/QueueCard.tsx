@@ -1,0 +1,134 @@
+import { useState } from "react";
+import { CHANNEL_DELIVERY, type QueueItem, type Status } from "@hexxo/shared";
+import { ownerActions, type Action } from "./actions";
+import { preview } from "./preview";
+
+const STATUS_STYLE: Record<Status, string> = {
+  pending: "bg-amber-500/15 text-amber-300",
+  revising: "bg-sky-500/15 text-sky-300",
+  approved: "bg-emerald-500/15 text-emerald-300",
+  publishing: "bg-emerald-500/15 text-emerald-300",
+  posted: "bg-neutral-500/20 text-neutral-300",
+  failed: "bg-red-500/15 text-red-300",
+  handed_off: "bg-violet-500/15 text-violet-300",
+  rejected: "bg-neutral-500/20 text-neutral-400",
+  expired: "bg-neutral-500/20 text-neutral-400",
+};
+
+const TONE: Record<Action["tone"], string> = {
+  primary: "bg-emerald-500 text-neutral-950 hover:bg-emerald-400",
+  neutral: "bg-neutral-800 text-neutral-100 hover:bg-neutral-700",
+  danger: "bg-neutral-800 text-red-300 hover:bg-red-950",
+};
+
+const slotFormat = new Intl.DateTimeFormat(undefined, {
+  weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+});
+
+type Props = {
+  item: QueueItem;
+  onMove: (id: string, to: Status, note?: string) => Promise<void>;
+};
+
+export function QueueCard({ item, onMove }: Props) {
+  const [noteFor, setNoteFor] = useState<Action | null>(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const p = preview(item.content);
+  const actions = ownerActions(item.status);
+
+  async function run(action: Action, text?: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await onMove(item.id, action.to, text);
+      setNoteFor(null);
+      setNote("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className="rounded-xl border border-neutral-800 bg-neutral-900 p-4">
+      <header className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="font-semibold uppercase tracking-wide text-neutral-200">{item.channel}</span>
+        <span className="text-neutral-500">·</span>
+        <time className="text-neutral-400" dateTime={item.scheduledFor}>
+          {slotFormat.format(new Date(item.scheduledFor))}
+        </time>
+        {CHANNEL_DELIVERY[item.channel] === "handoff" && (
+          <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-neutral-400" title="You post this one yourself">
+            hand-off
+          </span>
+        )}
+        <span className={`ml-auto rounded px-2 py-0.5 font-medium ${STATUS_STYLE[item.status]}`}>
+          {item.status.replace("_", " ")}
+        </span>
+      </header>
+
+      {p.title && <h2 className="mt-3 text-sm font-semibold text-neutral-100">{p.title}</h2>}
+      <p className="mt-2 whitespace-pre-wrap text-sm text-neutral-200">{p.body}</p>
+      {p.extra && <p className="mt-2 break-words text-xs text-neutral-500">{p.extra}</p>}
+
+      <p className="mt-3 text-xs text-neutral-500">
+        {item.agent} agent · revision {item.revision}
+        {item.media.length > 0 && ` · ${item.media.length} media`}
+      </p>
+      {item.status === "revising" && item.editNote && (
+        <p className="mt-2 rounded bg-sky-500/10 p-2 text-xs text-sky-200">Your note: {item.editNote}. Waiting for the redraft.</p>
+      )}
+      {item.status === "rejected" && item.rejectReason && (
+        <p className="mt-2 text-xs text-neutral-500">Rejected: {item.rejectReason}</p>
+      )}
+
+      {noteFor ? (
+        <form
+          className="mt-3 space-y-2"
+          onSubmit={(e) => { e.preventDefault(); void run(noteFor, note); }}
+        >
+          <label className="block text-xs text-neutral-400" htmlFor={`note-${item.id}`}>
+            {noteFor.needsNote === "required" ? "What should change?" : "Reason (optional)"}
+          </label>
+          <textarea
+            id={`note-${item.id}`}
+            className="w-full rounded-lg border border-neutral-700 bg-neutral-950 p-2 text-sm text-neutral-100"
+            rows={3}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            required={noteFor.needsNote === "required"}
+            autoFocus
+          />
+          <div className="flex gap-2">
+            <button type="submit" disabled={busy} className={`rounded-lg px-3 py-2 text-sm font-medium ${TONE[noteFor.tone]}`}>
+              {noteFor.label}
+            </button>
+            <button type="button" disabled={busy} onClick={() => setNoteFor(null)} className={`rounded-lg px-3 py-2 text-sm ${TONE.neutral}`}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        actions.length > 0 && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {actions.map((a) => (
+              <button
+                key={a.to}
+                disabled={busy}
+                onClick={() => (a.needsNote ? setNoteFor(a) : void run(a))}
+                className={`min-h-10 flex-1 rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-50 ${TONE[a.tone]}`}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+        )
+      )}
+      {error && <p className="mt-2 text-xs text-red-300" role="alert">{error}</p>}
+    </article>
+  );
+}

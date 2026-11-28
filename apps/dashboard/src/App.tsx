@@ -1,33 +1,76 @@
-import { useEffect, useState } from "react";
-import { APP_NAME } from "@hexxo/shared";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { APP_NAME, type QueueItem, type Status } from "@hexxo/shared";
+import { fetchQueue, moveItem } from "./api";
+import { QueueCard } from "./components/QueueCard";
 
-type Health = { ok: boolean; app: string };
+type Tab = "review" | "approved" | "all";
+const TABS: { id: Tab; label: string; match: (s: Status) => boolean }[] = [
+  { id: "review", label: "To review", match: (s) => s === "pending" },
+  { id: "approved", label: "Approved", match: (s) => s === "approved" || s === "handed_off" },
+  { id: "all", label: "All", match: () => true },
+];
 
 export default function App() {
-  const [health, setHealth] = useState<Health | null>(null);
+  const [items, setItems] = useState<QueueItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("review");
 
-  // Round trip to the server proves dashboard -> proxy -> Express works.
-  useEffect(() => {
-    fetch("/api/health")
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then(setHealth)
+  const load = useCallback(() => {
+    fetchQueue()
+      .then((data) => { setItems(data); setError(null); })
       .catch((e: Error) => setError(e.message));
   }, []);
 
+  useEffect(load, [load]);
+
+  // Replace the one item the server returned, rather than refetching the list.
+  const onMove = useCallback(async (id: string, to: Status, note?: string) => {
+    const updated = await moveItem(id, to, note);
+    setItems((prev) => prev?.map((i) => (i.id === id ? updated : i)) ?? null);
+  }, []);
+
+  const counts = useMemo(
+    () => Object.fromEntries(TABS.map((t) => [t.id, items?.filter((i) => t.match(i.status)).length ?? 0])),
+    [items],
+  );
+  const active = TABS.find((t) => t.id === tab)!;
+  const visible = items?.filter((i) => active.match(i.status)) ?? [];
+
   return (
-    <main className="min-h-screen bg-neutral-950 p-6 text-neutral-100">
-      <h1 className="text-2xl font-semibold">{APP_NAME}</h1>
-      <p className="mt-2 text-sm text-neutral-400">
-        Server:{" "}
-        {error ? (
-          <span className="text-red-400">unreachable ({error})</span>
-        ) : health ? (
-          <span className="text-emerald-400">ok</span>
-        ) : (
-          "checking…"
+    <main className="mx-auto min-h-screen max-w-2xl bg-neutral-950 px-4 py-6 text-neutral-100">
+      <header>
+        <h1 className="text-xl font-semibold">{APP_NAME}</h1>
+        <p className="mt-1 text-sm text-neutral-400">Approval queue. Nothing goes out without your yes.</p>
+      </header>
+
+      <nav className="mt-5 flex gap-1 rounded-lg bg-neutral-900 p-1" aria-label="Queue filter">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            aria-pressed={tab === t.id}
+            className={`flex-1 whitespace-nowrap rounded-md px-2 py-2 text-sm ${tab === t.id ? "bg-neutral-800 font-medium text-neutral-100" : "text-neutral-400"}`}
+          >
+            {t.label} <span className="text-neutral-500">{counts[t.id]}</span>
+          </button>
+        ))}
+      </nav>
+
+      <section className="mt-4 space-y-3">
+        {error && (
+          <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-300" role="alert">
+            Couldn't load the queue: {error}{" "}
+            <button className="underline" onClick={load}>Try again</button>
+          </p>
         )}
-      </p>
+        {!items && !error && <p className="text-sm text-neutral-500">Loading…</p>}
+        {items && visible.length === 0 && (
+          <p className="rounded-lg border border-dashed border-neutral-800 p-6 text-center text-sm text-neutral-500">
+            {tab === "review" ? "All caught up. Nothing waiting for you." : "Nothing here yet."}
+          </p>
+        )}
+        {visible.map((item) => <QueueCard key={item.id} item={item} onMove={onMove} />)}
+      </section>
     </main>
   );
 }
