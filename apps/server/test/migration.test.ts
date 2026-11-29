@@ -47,3 +47,11 @@ test("every queue table has RLS on and no grants for the public keys", () => {
 test("the history table's id counter is closed to the public keys too", () => {
   assert.match(sql, /revoke all on sequence public\.queue_audit_id_seq from anon, authenticated;/);
 });
+
+test("the server's role can read and write the queue, but delete nothing", () => {
+  assert.match(sql, /grant select, insert, update on table public\.queue_items to service_role;/);
+  assert.match(sql, /grant select on table public\.queue_moves to service_role;/);
+  assert.match(sql, /grant select, insert on table public\.queue_audit to service_role;/);
+  assert.doesNotMatch(sql, /^grant[^;]*\bdelete\b/im); // statements only, not comments
+  assert.doesNotMatch(sql, /^grant[^;]*to (anon|authenticated)/im);
+});
