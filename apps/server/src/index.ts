@@ -20,6 +20,10 @@ const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
 if (!SUPABASE_URL !== !SUPABASE_SERVICE_ROLE_KEY) {
   throw new Error("Set both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in apps/server/.env, or neither");
 }
+// Online (Render sets NODE_ENV=production), sample mode would put a dashboard with no login on the internet.
+if (process.env.NODE_ENV === "production" && !SUPABASE_URL) {
+  throw new Error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Render > Environment. Online, the server won't run on sample data with login off.");
+}
 let store: QueueStore;
 // With Supabase, only the owner's sign-in may use the queue. In memory mode it's
 // sample data on your own machine, and there's no Supabase to sign in with.

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DraftInputSchema, canTransition, isTerminal, fingerprint, canonicalJson,
-  STATUSES, deliveryOf, type FingerprintInput,
+  STATUSES, BusinessSchema, BUSINESS, deliveryOf, type FingerprintInput,
 } from "../src/index.js";
 
 const base: FingerprintInput = {
@@ -73,6 +73,16 @@ test("drafts are rejected for wrong channel, long caption, or clip without video
 test("an agent can't hand in an approved item", () => {
   const parsed = DraftInputSchema.parse({ ...draft, status: "approved" });
   assert.ok(!("status" in parsed));
+});
+
+test("business.json is checked: typos and bad values are refused with a reason", () => {
+  const typo = BusinessSchema.safeParse({ ...BUSINESS, timeZone: "America/Chicago" });
+  assert.equal(typo.success, false);
+  assert.match(String(typo.error), /timeZone/);
+
+  for (const bad of [{ timezone: "Fort Worth" }, { postTime: "noon" }, { website: "hexxo.store" }, { weeklyPosts: [] }]) {
+    assert.equal(BusinessSchema.safeParse({ ...BUSINESS, ...bad }).success, false, JSON.stringify(bad));
+  }
 });
 
 // Nothing sends email yet. As "auto", an approved newsletter would be pretend-sent and marked posted.

@@ -1,8 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type Anthropic from "@anthropic-ai/sdk";
+import type { Business } from "@hexxo/shared";
 import { MemoryQueueStore } from "../src/store/memoryStore.js";
-import { draftSocialWeek, nextSunday, noonCentral } from "../src/agents/social.js";
+import { draftSocialWeek, localTime, nextSunday } from "../src/agents/social.js";
+
+// Fixed here, not read from business.json, so changing the real settings can't break these tests.
+const hexxo: Business = {
+  name: "Hexxo", website: "https://hexxo.store", timezone: "America/Chicago", postTime: "12:00",
+  weeklyPosts: [
+    { day: "Monday", channel: "x" }, { day: "Tuesday", channel: "threads" }, { day: "Wednesday", channel: "x" },
+    { day: "Thursday", channel: "threads" }, { day: "Friday", channel: "x" },
+  ],
+};
 
 // A stand-in for Claude: returns the posts we give it and records the request.
 function fakeClaude(posts: Array<{ slot: number; caption: string; hashtags: string[] }>) {
@@ -17,22 +27,42 @@ function fakeClaude(posts: Array<{ slot: number; caption: string; hashtags: stri
 }
 const fivePosts = [1, 2, 3, 4, 5].map((slot) => ({ slot, caption: `Post ${slot}`, hashtags: ["#sneakers"] }));
 
-test("noon in Fort Worth uses the right offset in winter and summer", () => {
-  assert.equal(noonCentral("2026-12-01"), "2026-12-01T12:00:00-06:00");
-  assert.equal(noonCentral("2027-07-01"), "2027-07-01T12:00:00-05:00");
+test("a posting time gets the right offset in winter and summer", () => {
+  assert.equal(localTime("2026-12-01", "12:00", "America/Chicago"), "2026-12-01T12:00:00-06:00");
+  assert.equal(localTime("2027-07-01", "12:00", "America/Chicago"), "2027-07-01T12:00:00-05:00");
 });
 
-test("the batch's Sunday is counted in Fort Worth time", () => {
-  assert.equal(nextSunday(new Date("2026-11-28T18:00:00Z")), "2026-11-29"); // Saturday
-  assert.equal(nextSunday(new Date("2026-11-29T18:00:00Z")), "2026-11-29"); // Sunday itself
-  assert.equal(nextSunday(new Date("2026-11-30T03:00:00Z")), "2026-11-29"); // still Sunday night in Fort Worth
+test("a posting time is right on the day the clocks change, and where the offset is zero", () => {
+  // Clocks jump 2am to 3am that morning. A single lookup would say -06:00 here.
+  assert.equal(localTime("2027-03-14", "03:00", "America/Chicago"), "2027-03-14T03:00:00-05:00");
+  assert.equal(localTime("2026-12-01", "09:30", "Europe/London"), "2026-12-01T09:30:00+00:00");
+});
+
+test("the batch's Sunday is counted in the business's timezone", () => {
+  assert.equal(nextSunday(new Date("2026-11-28T18:00:00Z"), "America/Chicago"), "2026-11-29"); // Saturday
+  assert.equal(nextSunday(new Date("2026-11-29T18:00:00Z"), "America/Chicago"), "2026-11-29"); // Sunday itself
+  assert.equal(nextSunday(new Date("2026-11-30T03:00:00Z"), "America/Chicago"), "2026-11-29"); // still Sunday night in Fort Worth
+});
+
+test("another business's settings reach the posts and the prompt", async () => {
+  const acme: Business = {
+    name: "Acme", website: "https://acme.test/shop/", timezone: "Europe/London", postTime: "09:30",
+    weeklyPosts: [{ day: "Saturday", channel: "threads" }],
+  };
+  const { client, requests } = fakeClaude([{ slot: 1, caption: "Hi", hashtags: [] }]);
+
+  const { saved } = await draftSocialWeek(new MemoryQueueStore(), client, "2026-11-29", acme);
+
+  assert.equal(saved[0]!.scheduledFor, "2026-12-05T09:30:00+00:00");
+  assert.match(String((saved[0]!.content as { link?: string }).link), /^https:\/\/acme\.test\/shop\/\?utm_source=threads&/);
+  assert.match(requests[0].messages[0].content, /posts for Acme/);
 });
 
 test("saves five pending drafts, Monday to Friday at noon, alternating X and Threads", async () => {
   const store = new MemoryQueueStore();
   const { client, requests } = fakeClaude(fivePosts);
 
-  const { saved, skipped } = await draftSocialWeek(store, client, "2026-11-29");
+  const { saved, skipped } = await draftSocialWeek(store, client, "2026-11-29", hexxo);
 
   assert.deepEqual(skipped, []);
   assert.deepEqual(saved.map((i) => [i.channel, i.scheduledFor, i.status, i.agent]), [
@@ -52,7 +82,7 @@ test("a post that breaks the rules is skipped; the rest are saved", async () => 
   const tooLong = { slot: 1, caption: "x".repeat(281), hashtags: [] }; // over X's 280
   const { client } = fakeClaude([tooLong, ...fivePosts.slice(1)]);
 
-  const { saved, skipped } = await draftSocialWeek(store, client, "2026-11-29");
+  const { saved, skipped } = await draftSocialWeek(store, client, "2026-11-29", hexxo);
 
   assert.equal(saved.length, 4);
   assert.equal(skipped.length, 1);
@@ -61,19 +91,19 @@ test("a post that breaks the rules is skipped; the rest are saved", async () => 
 
 test("won't draft the same week twice, until the first batch is rejected", async () => {
   const store = new MemoryQueueStore();
-  const { saved } = await draftSocialWeek(store, fakeClaude(fivePosts).client, "2026-11-29");
+  const { saved } = await draftSocialWeek(store, fakeClaude(fivePosts).client, "2026-11-29", hexxo);
 
-  await assert.rejects(draftSocialWeek(store, fakeClaude(fivePosts).client, "2026-11-29"), /already has 5 social drafts/);
+  await assert.rejects(draftSocialWeek(store, fakeClaude(fivePosts).client, "2026-11-29", hexxo), /already has 5 social drafts/);
 
   for (const item of saved) await store.transition(item.id, "rejected", "owner");
-  assert.equal((await draftSocialWeek(store, fakeClaude(fivePosts).client, "2026-11-29")).saved.length, 5);
+  assert.equal((await draftSocialWeek(store, fakeClaude(fivePosts).client, "2026-11-29", hexxo)).saved.length, 5);
 });
 
 test("hashtags Claude writes without a # are saved with one", async () => {
   const store = new MemoryQueueStore();
   const bare = fivePosts.map((p) => ({ ...p, hashtags: ["sneakers", "#resell"] }));
 
-  const { saved } = await draftSocialWeek(store, fakeClaude(bare).client, "2026-11-29");
+  const { saved } = await draftSocialWeek(store, fakeClaude(bare).client, "2026-11-29", hexxo);
 
   assert.deepEqual((saved[0]!.content as { hashtags: string[] }).hashtags, ["#sneakers", "#resell"]);
 });
