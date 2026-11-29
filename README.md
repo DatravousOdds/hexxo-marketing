@@ -23,6 +23,8 @@ npm run draft:social   # AI writer, by hand: drafts next week's X and Threads po
 
 Copy `apps/server/.env.example` to `apps/server/.env` for local settings. `.env` files are never committed.
 
+The business itself lives in two files: `business.json` (name, website, timezone, posting time and which days post where) and `apps/server/src/agents/socialBrief.md` (what the writer knows about the business and how it should sound). The server checks `business.json` when it starts and stops with the reason if anything is wrong.
+
 With Supabase keys set, the dashboard needs a sign-in and only one account may use it:
 
 - `OWNER_EMAIL` in `apps/server/.env`. The server won't start without it.
