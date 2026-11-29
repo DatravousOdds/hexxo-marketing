@@ -19,7 +19,7 @@ async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit
   // Without sign-in set up here there's no screen to show, so say what's missing instead.
   if (res.status === 401) {
     if (!supabase) throw new Error("The server needs a sign-in, but this dashboard isn't set up for one. Create apps/dashboard/.env from .env.example and restart the dashboard.");
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" }); // just clear this browser's stale sign-in; no call to Supabase
   }
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {

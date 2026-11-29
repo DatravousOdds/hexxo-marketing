@@ -4,8 +4,19 @@ import { createClient, isAuthApiError } from "@supabase/supabase-js";
 /** Whose sign-in this token is. null means Supabase says it's not a valid sign-in (expired, signed out, fake). */
 export type EmailForToken = (token: string) => Promise<string | null>;
 
+/** How long one sign-in check may take. supabase-js sets no limit, so a hung Supabase would hold each request for minutes. */
+const AUTH_TIMEOUT_MS = 10_000;
+
 export function supabaseEmailForToken(url: string, serviceRoleKey: string): EmailForToken {
-  const db = createClient(url, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const db = createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: (input, init) => {
+        const limit = AbortSignal.timeout(AUTH_TIMEOUT_MS);
+        return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit });
+      },
+    },
+  });
   return async (token) => {
     const { data, error } = await db.auth.getUser(token);
     // Supabase rejecting the token (403 bad_jwt for a bad or expired one) means signed out.
