@@ -1,0 +1,10 @@
+{
+  "name": "marketing-team",
+  "version": "0.1.0",
+  "description": "Set up the agent marketing team for your own business. Agents draft your posts; nothing goes out until you approve it.",
+  "author": { "name": "DatravousOdds", "url": "https://github.com/DatravousOdds" },
+  "homepage": "https://github.com/DatravousOdds/hexxo-marketing",
+  "repository": "https://github.com/DatravousOdds/hexxo-marketing",
+  "license": "MIT",
+  "keywords": ["marketing", "social-media", "approval", "agents"]
+}
