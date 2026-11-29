@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import express, { type ErrorRequestHandler, type RequestHandler } from "express";
 import { requireOwner, supabaseEmailForToken } from "./auth.js";
 import { APP_NAME } from "@hexxo/shared";
@@ -44,7 +45,12 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true, app: APP_NAME });
 });
 
-app.use("/queue", ...login, queueRouter(store));
+// The same /api path the dashboard calls, whether through Vite's dev proxy or in production.
+app.use("/api/queue", ...login, queueRouter(store));
+
+// The built dashboard (npm run build -w @hexxo/dashboard): the whole app lives at one
+// address, so its /api calls need no CORS. In development, Vite serves it instead.
+app.use(express.static(fileURLToPath(new URL("../../dashboard/dist", import.meta.url))));
 
 // Last stop for unexpected errors: log the detail, return nothing internal.
 const onError: ErrorRequestHandler = (err, _req, res, _next) => {
