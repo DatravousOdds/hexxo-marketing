@@ -7,6 +7,7 @@ import type { QueueStore } from "./store/queueStore.js";
 import { queueRouter } from "./routes/queue.js";
 import { seed } from "./seed.js";
 import { startScheduler } from "./publish/scheduler.js";
+import { startWeeklyWriter } from "./agents/weeklyWriter.js";
 import { LIVE, send } from "./publish/senders.js";
 
 const app = express();
@@ -28,6 +29,13 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
   store = new SupabaseQueueStore(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
   login.push(requireOwner(OWNER_EMAIL, supabaseEmailForToken(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)));
   console.log("Queue: saved in Supabase. Login: owner only");
+  // Supabase only: in memory mode the drafts would vanish on restart but still cost money.
+  if (process.env.ANTHROPIC_API_KEY) {
+    startWeeklyWriter(store);
+    console.log("Writer: on, drafts each week's posts on Sunday");
+  } else {
+    console.log("Writer: off (add ANTHROPIC_API_KEY to apps/server/.env to turn it on)");
+  }
 } else {
   const memory = new MemoryQueueStore();
   await seed(memory);
