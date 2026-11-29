@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "hexxo-marketing",
+  "description": "An AI marketing team that drafts your posts and waits for your approval.",
+  "owner": {
+    "name": "DatravousOdds",
+    "url": "https://github.com/DatravousOdds"
+  },
+  "plugins": [
+    {
+      "name": "marketing-team",
+      "description": "Set up the agent marketing team for your own business: your details, your voice, your schedule.",
+      "source": "./plugin",
+      "category": "productivity"
+    }
+  ]
+}

@@ -42,3 +42,15 @@ Without Supabase keys, everything runs on sample data in memory and login is off
 3. Check `https://<name>.onrender.com/health`, then sign in.
 
 Real posting stays off (`PUBLISH_LIVE=false`) until you change it in Render.
+
+## Use it for your own business
+
+This repo is also a Claude Code plugin. In Claude Code, in an empty folder:
+
+```
+/plugin marketplace add DatravousOdds/hexxo-marketing
+/plugin install marketing-team@hexxo-marketing
+/marketing-team:setup
+```
+
+The setup asks about your business, writes your `business.json` and writer's brief, runs it on your machine, then walks you through Supabase, your keys and Render.
