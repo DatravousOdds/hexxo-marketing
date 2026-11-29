@@ -37,8 +37,8 @@ export type Actor = (typeof ACTORS)[number];
 const CHANNEL_DELIVERY: Record<Channel, "auto" | "handoff"> = {
   instagram: "auto",
   linkedin: "auto",
-  x: "auto",
-  threads: "auto",
+  x: "handoff",       // for now: X charges per API post (about 20¢ with a link)
+  threads: "handoff", // for now: auto-posting needs a Meta developer app
   email: "auto",
   gmail: "auto",
   tiktok: "handoff", // API posts stay private until TikTok's app audit passes

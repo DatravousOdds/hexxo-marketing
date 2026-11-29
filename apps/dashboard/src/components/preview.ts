@@ -1,5 +1,13 @@
 import type { Content } from "@hexxo/shared";
 
+/** What to paste when you post a hand-off item yourself. Includes the tracking link the card doesn't show. */
+export function copyText(content: Content): string {
+  if (content.kind === "post") {
+    return [content.caption, content.hashtags.join(" "), content.link ?? ""].filter(Boolean).join("\n\n");
+  }
+  return preview(content).body;
+}
+
 /** One title + body per kind, so a card can show any item the same way. */
 export function preview(content: Content): { title: string | null; body: string; extra: string | null } {
   switch (content.kind) {

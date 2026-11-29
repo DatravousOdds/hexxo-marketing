@@ -149,3 +149,16 @@ test("an approved post that missed its time comes back and expires in the same r
   assert.equal((await store.get(item.id))?.status, "expired");
   assert.deepEqual((await store.audit(item.id)).map((e) => e.action), ["pending->approved", "approved->pending", "pending->expired"]);
 });
+
+test("approved X and Threads posts come to you at their time, never to the sender", async () => {
+  const store = new MemoryQueueStore();
+  const onX = await approved(store, "2026-12-01T15:00:00Z", "x");
+  const onThreads = await approved(store, "2026-12-01T15:00:00Z", "threads");
+  const send = mock.fn(ok);
+
+  await tick(store, () => NOW, send);
+
+  assert.equal(send.mock.callCount(), 0);
+  assert.equal((await store.get(onX.id))?.status, "handed_off");
+  assert.equal((await store.get(onThreads.id))?.status, "handed_off");
+});

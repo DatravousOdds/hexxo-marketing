@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { deliveryOf, type QueueItem, type Status } from "@hexxo/shared";
 import { ownerActions, type Action } from "./actions";
-import { preview } from "./preview";
+import { copyText, preview } from "./preview";
 
 const STATUS_STYLE: Record<Status, string> = {
   pending: "bg-amber-500/15 text-amber-300",
@@ -35,9 +35,19 @@ export function QueueCard({ item, onMove }: Props) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const p = preview(item.content);
   const actions = ownerActions(item.status);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(copyText(item.content));
+      setCopied(true);
+    } catch {
+      setError("Couldn't copy. Select the text above and copy it instead.");
+    }
+  }
 
   async function run(action: Action, text?: string) {
     setBusy(true);
@@ -84,6 +94,15 @@ export function QueueCard({ item, onMove }: Props) {
       )}
       {item.status === "handed_off" && !item.lastError && (
         <p className="mt-2 rounded bg-violet-500/10 p-2 text-xs text-violet-200">Your turn: post, send or set this up yourself, then press Mark posted.</p>
+      )}
+      {item.status === "handed_off" && (
+        <button
+          type="button"
+          onClick={() => void copy()}
+          className={`mt-2 rounded-lg px-3 py-2 text-sm font-medium ${TONE.neutral}`}
+        >
+          <span aria-live="polite">{copied ? "Copied" : "Copy post"}</span>
+        </button>
       )}
       {item.lastError && (
         <p className="mt-2 rounded bg-amber-500/10 p-2 text-xs text-amber-200">
