@@ -1,5 +1,6 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
+import { fingerprintOf } from "@hexxo/shared";
 import { MemoryQueueStore } from "../src/store/memoryStore.js";
 import { publishItem, SEND_TIMEOUT_MS } from "../src/publish/publishItem.js";
 import { LATE_GRACE_MS } from "../src/publish/gate.js";
@@ -112,4 +113,24 @@ test("a fixed redraft doesn't carry the old error", async () => {
 
   const revising = await store.transition(id, "revising", "owner", { note: "Move it to Friday" });
   assert.equal(revising.lastError, null);
+});
+
+test("won't start sending if a different version was approved after the check", async () => {
+  // The read the gate checks is an older approved version; the live row holds a newer one.
+  class StaleRead extends MemoryQueueStore {
+    override async get(id: string) {
+      const live = await super.get(id);
+      if (!live) return null;
+      const older = { ...live, content: { kind: "post" as const, caption: "The older approved version", hashtags: [] } };
+      const fp = await fingerprintOf(older);
+      return { ...older, fingerprint: fp, approvedFingerprint: fp };
+    }
+  }
+  const store = new StaleRead();
+  const { id } = await approvedIn(store);
+  const send = mock.fn<Sender>(async () => ({ externalUrl: URL }));
+
+  assert.equal(await publishItem(store, id, slot, send), null);
+  assert.equal(send.mock.callCount(), 0);
+  assert.equal((await store.list({ status: "approved" })).length, 1); // untouched, still approved
 });

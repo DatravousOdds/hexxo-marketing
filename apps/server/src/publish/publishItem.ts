@@ -38,11 +38,11 @@ export async function publishItem(
 
   // Mark it "sending" before the network call. If the server dies mid-send,
   // the post stays on "sending" for you to check instead of going out twice.
-  // shortcut: this only re-checks the status, not which version is approved. The Postgres store's claim should also match approved_fingerprint.
+  // The claim only succeeds if the version the gate checked is still the approved one.
   try {
-    await store.transition(id, "publishing", "system");
+    await store.transition(id, "publishing", "system", { ifApprovedFingerprint: item.approvedFingerprint });
   } catch (e) {
-    if (e instanceof TransitionError) return null; // you unapproved it while the gate was checking
+    if (e instanceof TransitionError) return null; // unapproved or re-approved while the gate was checking
     throw e;
   }
 

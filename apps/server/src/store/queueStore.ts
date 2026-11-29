@@ -21,8 +21,10 @@ export class TransitionError extends Error {
 /**
  * Extra facts saved with a move. `note` is the edit note, reject reason or
  * error message, depending on the move. `externalUrl` is the live post's link.
+ * `ifApprovedFingerprint` refuses the move unless that version is still the
+ * approved one, so the sender only claims the exact version it checked.
  */
-export type TransitionDetails = { note?: string; externalUrl?: string };
+export type TransitionDetails = { note?: string; externalUrl?: string; ifApprovedFingerprint?: string | null };
 
 /**
  * Where queue items live. Routes only talk to this interface, so swapping the
@@ -30,6 +32,8 @@ export type TransitionDetails = { note?: string; externalUrl?: string };
  * Methods are async even in memory because the database version will be.
  */
 export interface QueueStore {
+  /** Validates an agent's draft and saves it as pending. */
+  addDraft(input: unknown): Promise<QueueItem>;
   /** `dueBy` keeps only items whose slot is at or before that moment. */
   list(filter?: { weekOf?: string; status?: Status; dueBy?: Date }): Promise<QueueItem[]>;
   get(id: string): Promise<QueueItem | null>;
