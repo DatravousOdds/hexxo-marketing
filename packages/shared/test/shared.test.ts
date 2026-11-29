@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DraftInputSchema, canTransition, isTerminal, fingerprint, canonicalJson,
-  STATUSES, type FingerprintInput,
+  STATUSES, deliveryOf, type FingerprintInput,
 } from "../src/index.js";
 
 const base: FingerprintInput = {
@@ -73,4 +73,9 @@ test("drafts are rejected for wrong channel, long caption, or clip without video
 test("an agent can't hand in an approved item", () => {
   const parsed = DraftInputSchema.parse({ ...draft, status: "approved" });
   assert.ok(!("status" in parsed));
+});
+
+// Nothing sends email yet. As "auto", an approved newsletter would be pretend-sent and marked posted.
+test("you send emails yourself: an approved email is handed to you, never sent automatically", () => {
+  assert.equal(deliveryOf("email", "email"), "handoff");
 });
