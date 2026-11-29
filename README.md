@@ -29,3 +29,13 @@ With Supabase keys set, the dashboard needs a sign-in and only one account may u
 - In Supabase: add that email under Authentication → Users, set Authentication → URL Configuration to `http://localhost:5173`, and turn off new sign-ups.
 
 Without Supabase keys, everything runs on sample data in memory and login is off.
+
+## Hosting (Render)
+
+`render.yaml` describes one always-on Render service ($7 Starter) that runs the server, its timers, and the built dashboard at one address. Every merge to `main` goes live.
+
+1. In Render: **New → Blueprint**, pick this repo. Render reads `render.yaml` and asks for each secret: the same values as `apps/server/.env` and `apps/dashboard/.env`.
+2. When it's live, copy its address (`https://<name>.onrender.com`). In Supabase → Authentication → URL Configuration, set **Site URL** to it and add it under **Redirect URLs**, so sign-in emails link to the live dashboard. Keep `http://localhost:5173` in Redirect URLs for local work.
+3. Check `https://<name>.onrender.com/health`, then sign in.
+
+Real posting stays off (`PUBLISH_LIVE=false`) until you change it in Render.

@@ -9,7 +9,7 @@ Companion to the Hexxo store repo (H2T-Ecommerce-App). Store code does not live 
 - **Shared:** `@hexxo/shared` package for types and zod schemas used by both apps
 - **Database/Auth:** Supabase (Postgres + Supabase Auth). Row Level Security on; only the server touches tables with the service_role key
 - **Claude:** Anthropic TypeScript SDK (@anthropic-ai/sdk)
-- **Hosting:** TBD
+- **Hosting:** Render, one always-on service (`render.yaml`) serving the server and the built dashboard
 
 # Project Structure
 ```

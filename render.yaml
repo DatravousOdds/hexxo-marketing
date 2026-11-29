@@ -1,0 +1,36 @@
+# Render Blueprint: one always-on service runs the server, its timers, and the built dashboard.
+# Create it in Render with New > Blueprint; Render asks for each `sync: false` value then.
+services:
+  - type: web
+    name: hexxo-marketing
+    runtime: node
+    plan: 0.5c-512mb # Render's $7 Starter size; it never sleeps, so the timers keep running
+    region: virginia # can't be changed later; pick the one closest to your Supabase project
+    branch: main
+    autoDeployTrigger: commit # every merge to main goes live
+    numInstances: 1 # the timers expect one copy; two could write the same week twice
+    buildCommand: npm ci && npm run build -w @hexxo/dashboard
+    # shortcut: tsx compiles the TypeScript at start (a second or two); build to plain JS if start time or memory ever matters.
+    startCommand: node --import tsx apps/server/src/index.ts
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: PORT
+        value: "10000"
+      - key: PUBLISH_LIVE
+        value: "false" # real posting stays off until you turn it on here
+      # Secrets: typed into Render, never committed.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: OWNER_EMAIL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      # Public values baked into the dashboard at build time, same as apps/dashboard/.env.
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        sync: false
