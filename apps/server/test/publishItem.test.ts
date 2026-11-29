@@ -50,19 +50,22 @@ test("an unclear error comes to you to check, never 'failed' with its Retry", as
   assert.match(done?.lastError ?? "", /Not sure this went out \(connection reset\)/);
 });
 
-test("a network that never answers comes to you to check after the time limit", async (t) => {
+// The 5-second limit makes a broken time limit fail here instead of hanging the run.
+test("a network that never answers comes to you to check after the time limit", { timeout: 5_000 }, async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const store = new MemoryQueueStore();
   const { id } = await approvedIn(store);
   let started!: () => void;
   const sendStarted = new Promise<void>((resolve) => (started = resolve));
-  const hangs: Sender = () => { started(); return new Promise(() => {}); };
+  let signal: AbortSignal | undefined;
+  const hangs: Sender = (_item, s) => { signal = s; started(); return new Promise(() => {}); };
 
   const result = publishItem(store, id, slot, hangs);
   await sendStarted;
   t.mock.timers.tick(SEND_TIMEOUT_MS);
 
   assert.equal((await result)?.status, "handed_off");
+  assert.equal(signal?.aborted, true); // the sender was told to cancel its request
 });
 
 test("a missed post goes back to you unsent, with its approval removed", async () => {

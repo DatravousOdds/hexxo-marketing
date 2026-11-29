@@ -48,12 +48,17 @@ export async function publishItem(
 
   let externalUrl: string;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = new AbortController();
   try {
-    // The time limit stops a network that never answers from freezing the timer.
+    // The time limit stops a network that never answers from freezing the
+    // timer, and tells the sender to cancel its request.
     ({ externalUrl } = await Promise.race([
-      send(item),
+      send(item, stop.signal),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`No answer from ${item.channel} in time`)), SEND_TIMEOUT_MS);
+        timer = setTimeout(() => {
+          stop.abort();
+          reject(new Error(`No answer from ${item.channel} in time`));
+        }, SEND_TIMEOUT_MS);
       }),
     ]));
   } catch (e) {
@@ -61,7 +66,8 @@ export async function publishItem(
     // Not sure it went out (a timeout, a dropped connection). "Failed" would
     // offer Retry and could post it twice, so it goes to you to check.
     return store.transition(id, "handed_off", "system", {
-      note: `Not sure this went out (${errorText(e)}). If it's live, press Mark posted. If not, post it yourself or press Skip.`,
+      // A late request can still land, so you wait before posting by hand.
+      note: `Not sure this went out (${errorText(e)}). Wait a few minutes, then check. If it's live, press Mark posted. If not, post it yourself or press Skip.`,
     });
   } finally {
     clearTimeout(timer);

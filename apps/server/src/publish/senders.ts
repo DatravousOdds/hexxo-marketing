@@ -1,11 +1,12 @@
 import type { QueueItem } from "@hexxo/shared";
 
 /**
- * Sends one post to its network and returns the link.
+ * Sends one post to its network and returns the link. Cancel the request when
+ * `signal` aborts: the time limit ran out and the post is now yours to check.
  * Throw SendRefused only when the network clearly said no and nothing went
  * out. Any other error means "not sure", and the post goes to you to check.
  */
-export type Sender = (item: QueueItem) => Promise<{ externalUrl: string }>;
+export type Sender = (item: QueueItem, signal: AbortSignal) => Promise<{ externalUrl: string }>;
 
 /** The network refused the post, so it's safe to mark it failed and offer Retry. */
 export class SendRefused extends Error {}

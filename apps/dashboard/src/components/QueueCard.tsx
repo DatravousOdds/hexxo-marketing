@@ -83,7 +83,7 @@ export function QueueCard({ item, onMove }: Props) {
         <p className="mt-2 rounded bg-sky-500/10 p-2 text-xs text-sky-200">Your note: {item.editNote}. Waiting for the redraft.</p>
       )}
       {item.status === "handed_off" && !item.lastError && (
-        <p className="mt-2 rounded bg-violet-500/10 p-2 text-xs text-violet-200">Time to post this yourself. Press Mark posted once it's up.</p>
+        <p className="mt-2 rounded bg-violet-500/10 p-2 text-xs text-violet-200">Your turn: post, send or set this up yourself, then press Mark posted.</p>
       )}
       {item.lastError && (
         <p className="mt-2 rounded bg-amber-500/10 p-2 text-xs text-amber-200">
