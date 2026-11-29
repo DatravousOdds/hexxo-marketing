@@ -21,3 +21,11 @@ npm run draft:social   # AI writer: drafts next week's X and Threads posts (need
 ```
 
 Copy `apps/server/.env.example` to `apps/server/.env` for local settings. `.env` files are never committed.
+
+With Supabase keys set, the dashboard needs a sign-in and only one account may use it:
+
+- `OWNER_EMAIL` in `apps/server/.env`. The server won't start without it.
+- `apps/dashboard/.env`, copied from `apps/dashboard/.env.example`: the Supabase URL and the **publishable** key, never the secret one.
+- In Supabase: add that email under Authentication → Users, set Authentication → URL Configuration to `http://localhost:5173`, and turn off new sign-ups.
+
+Without Supabase keys, everything runs on sample data in memory and login is off.

@@ -1,14 +1,26 @@
 import { z } from "zod";
 import { QueueItemSchema, type QueueItem, type Status } from "@hexxo/shared";
+import { accessToken, supabase } from "./auth";
 
 // The dashboard checks what the server sends with the same schema the server
 // uses, so a shape mismatch shows up as one clear error, not a blank card.
 
 async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
+  const token = await accessToken();
   const res = await fetch(`/api${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...init?.headers,
+    },
   });
+  // The server no longer accepts this sign-in: sign out so the sign-in screen shows.
+  // Without sign-in set up here there's no screen to show, so say what's missing instead.
+  if (res.status === 401) {
+    if (!supabase) throw new Error("The server needs a sign-in, but this dashboard isn't set up for one. Create apps/dashboard/.env from .env.example and restart the dashboard.");
+    await supabase.auth.signOut({ scope: "local" }); // just clear this browser's stale sign-in; no call to Supabase
+  }
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     const message = (body as { error?: string } | null)?.error ?? `HTTP ${res.status}`;

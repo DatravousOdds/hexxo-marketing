@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { APP_NAME, type QueueItem, type Status } from "@hexxo/shared";
 import { fetchQueue, moveItem } from "./api";
+import { supabase } from "./auth";
 import { QueueCard } from "./components/QueueCard";
 
 type Tab = "review" | "approved" | "all";
@@ -38,9 +39,19 @@ export default function App() {
 
   return (
     <main className="mx-auto min-h-screen max-w-2xl bg-neutral-950 px-4 py-6 text-neutral-100">
-      <header>
-        <h1 className="text-xl font-semibold">{APP_NAME}</h1>
-        <p className="mt-1 text-sm text-neutral-400">Approval queue. Nothing goes out without your yes.</p>
+      <header className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-semibold">{APP_NAME}</h1>
+          <p className="mt-1 text-sm text-neutral-400">Approval queue. Nothing goes out without your yes.</p>
+        </div>
+        {supabase && (
+          <button
+            onClick={() => void supabase?.auth.signOut()}
+            className="rounded-lg px-3 py-2 text-sm text-neutral-400 hover:bg-neutral-900 hover:text-neutral-100"
+          >
+            Sign out
+          </button>
+        )}
       </header>
 
       <nav className="mt-5 flex gap-1 rounded-lg bg-neutral-900 p-1" aria-label="Queue filter">
