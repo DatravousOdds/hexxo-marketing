@@ -1,6 +1,8 @@
 import express, { type ErrorRequestHandler } from "express";
 import { APP_NAME } from "@hexxo/shared";
 import { MemoryQueueStore } from "./store/memoryStore.js";
+import { SupabaseQueueStore } from "./store/supabaseStore.js";
+import type { QueueStore } from "./store/queueStore.js";
 import { queueRouter } from "./routes/queue.js";
 import { seed } from "./seed.js";
 import { startScheduler } from "./publish/scheduler.js";
@@ -9,9 +11,22 @@ import { LIVE, send } from "./publish/senders.js";
 const app = express();
 const PORT = Number(process.env.PORT ?? 4000);
 
-// In-memory for now; becomes a Supabase-backed store later, same interface.
-const store = new MemoryQueueStore();
-await seed(store);
+// With both keys, posts live in Supabase. With neither, they live in memory
+// with sample drafts and reset on restart. One key alone is a setup mistake.
+const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
+if (!SUPABASE_URL !== !SUPABASE_SERVICE_ROLE_KEY) {
+  throw new Error("Set both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in apps/server/.env, or neither");
+}
+let store: QueueStore;
+if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
+  store = new SupabaseQueueStore(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+  console.log("Queue: saved in Supabase");
+} else {
+  const memory = new MemoryQueueStore();
+  await seed(memory);
+  store = memory;
+  console.log("Queue: in memory with sample posts (resets on restart)");
+}
 startScheduler(store, send);
 console.log(LIVE ? "Real posting is ON" : "Real posting is off: posts are only pretended");
 
