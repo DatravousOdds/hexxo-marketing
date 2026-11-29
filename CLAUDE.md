@@ -31,7 +31,7 @@ npm run typecheck      # strict TypeScript across all parts
 # Conventions
 - **Modules:** ES Modules (`import`/`export`) everywhere
 - **File naming:** camelCase (React components PascalCase)
-- **Secrets:** only in `apps/server/.env`, never in the dashboard or in commits
+- **Secrets:** only in `apps/server/.env`, never in the dashboard or in commits. `apps/dashboard/.env` holds public values only: the Supabase URL and the publishable (`sb_publishable_`) key
 - **Safety:** every publisher goes through one gate; nothing posts, sends or spends without an approved item
 
 # Current Priorities
