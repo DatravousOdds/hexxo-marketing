@@ -1,0 +1,65 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { QueueItem } from "@hexxo/shared";
+import { QueueCard } from "../src/components/QueueCard";
+
+afterEach(cleanup);
+
+const post = (changes: Partial<QueueItem> = {}): QueueItem => ({
+  id: "6f1c7f2e-0c1a-4d4e-9a39-2b8f4d3c1a10", weekOf: "2026-11-29", agent: "social", kind: "post", channel: "x",
+  status: "pending", scheduledFor: "2026-11-30T12:00:00-06:00",
+  content: { kind: "post", caption: "New drops Friday", hashtags: ["#sneakers"], link: "https://hexxo.store/?utm_source=x" },
+  media: [], fingerprint: "f", approvedFingerprint: null, approvedAt: null, revision: 1, editNote: null,
+  rejectReason: null, externalUrl: null, postedAt: null, lastError: null,
+  createdAt: "2026-11-29T06:00:00Z", updatedAt: "2026-11-29T06:00:00Z",
+  ...changes,
+});
+const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+
+test("Approve sends the move straight away", async () => {
+  const onMove = vi.fn(async () => {});
+  render(<QueueCard item={post()} onMove={onMove} />);
+  fireEvent.click(button("Approve"));
+  await waitFor(() => expect(onMove).toHaveBeenCalledWith(post().id, "approved", undefined));
+});
+
+test("Edit asks what should change first, then sends your note", async () => {
+  const onMove = vi.fn(async () => {});
+  render(<QueueCard item={post()} onMove={onMove} />);
+  fireEvent.click(button("Edit"));
+  const note = screen.getByLabelText("What should change?") as HTMLTextAreaElement;
+  expect(note.required).toBe(true);
+  expect(onMove).not.toHaveBeenCalled();
+
+  fireEvent.change(note, { target: { value: "Shorter, please" } });
+  fireEvent.click(button("Edit"));
+  await waitFor(() => expect(onMove).toHaveBeenCalledWith(post().id, "revising", "Shorter, please"));
+});
+
+test("if saving fails, the card says why and the buttons work again", async () => {
+  const onMove = vi.fn(async () => {
+    throw new Error("It changed while this was being saved. Refresh and try again.");
+  });
+  render(<QueueCard item={post()} onMove={onMove} />);
+  fireEvent.click(button("Approve"));
+  expect((await screen.findByRole("alert")).textContent).toContain("Refresh and try again");
+  expect(button("Approve").disabled).toBe(false);
+});
+
+test("a hand-off post says it's your turn and copies the whole post", async () => {
+  const writeText = vi.fn(async (_text: string) => {});
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  render(<QueueCard item={post({ status: "handed_off" })} onMove={vi.fn()} />);
+  expect(screen.getByText(/Your turn/)).toBeTruthy();
+
+  fireEvent.click(button("Copy post"));
+  await screen.findByText("Copied");
+  expect(writeText).toHaveBeenCalledWith("New drops Friday\n\n#sneakers\n\nhttps://hexxo.store/?utm_source=x");
+  expect(button("Mark posted")).toBeTruthy();
+  vi.unstubAllGlobals();
+});
+
+test("a posted item has no buttons", () => {
+  render(<QueueCard item={post({ status: "posted" })} onMove={vi.fn()} />);
+  expect(screen.queryAllByRole("button")).toEqual([]);
+});
