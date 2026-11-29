@@ -8,10 +8,11 @@ export function supabaseEmailForToken(url: string, serviceRoleKey: string): Emai
   const db = createClient(url, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
   return async (token) => {
     const { data, error } = await db.auth.getUser(token);
-    // Supabase rejecting the token means signed out. Not reaching Supabase throws instead,
-    // so an outage shows an error rather than signing the owner out.
+    // Supabase rejecting the token (403 bad_jwt for a bad or expired one) means signed out.
+    // An outage or a rate limit throws instead: signing out would force a new email link,
+    // and Supabase's built-in email sending is heavily rate-limited.
     if (error) {
-      if (isAuthApiError(error) && error.status < 500) return null;
+      if (isAuthApiError(error) && error.status < 500 && error.status !== 429) return null;
       throw error;
     }
     return data.user.email ?? null;
