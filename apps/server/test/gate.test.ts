@@ -77,3 +77,25 @@ test("blocks one millisecond before the slot", async () => {
 test("holds a post one millisecond past the grace window", async () => {
   assert.deepEqual(await checkGate(await approvedItem(), at(LATE_GRACE_MS + 1)), blocked("missed_slot"));
 });
+
+async function approve(input: object) {
+  const store = new MemoryQueueStore();
+  const item = await store.addDraft({ weekOf: "2026-11-29", scheduledFor: SLOT, ...input });
+  return store.transition(item.id, "approved", "owner");
+}
+
+test("never auto-sends a DM, even on a channel that posts automatically", async () => {
+  const dm = await approve({
+    agent: "community", channel: "x",
+    content: { kind: "outreach", to: "@sneakerhead", body: "Want early access to Hexxo?" },
+  });
+  assert.deepEqual(await checkGate(dm, slot), blocked("handoff_channel"));
+});
+
+test("never auto-runs an ad, because ads spend money", async () => {
+  const ad = await approve({
+    agent: "ads", channel: "instagram",
+    content: { kind: "ad_proposal", sourceItemId: crypto.randomUUID(), budgetCents: 5000, durationDays: 3, expectedResult: "20 new sellers" },
+  });
+  assert.deepEqual(await checkGate(ad, slot), blocked("handoff_channel"));
+});

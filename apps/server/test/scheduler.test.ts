@@ -20,7 +20,7 @@ test("sends posts that are due and leaves later ones alone", async () => {
   const due = await approved(store, "2026-12-01T15:00:00Z");
   const later = await approved(store, "2026-12-01T15:01:00Z");
 
-  await tick(store, NOW, ok);
+  await tick(store, () => NOW, ok);
 
   assert.equal((await store.get(due.id))?.status, "posted");
   assert.equal((await store.get(later.id))?.status, "approved");
@@ -31,7 +31,7 @@ test("a post you make yourself gets 'post this now', and nothing is sent", async
   const item = await approved(store, "2026-12-01T15:00:00Z", "tiktok");
   const send = mock.fn(ok);
 
-  await tick(store, NOW, send);
+  await tick(store, () => NOW, send);
 
   assert.equal((await store.get(item.id))?.status, "handed_off");
   assert.equal(send.mock.callCount(), 0);
@@ -50,7 +50,7 @@ test("one broken post doesn't stop the rest", async (t) => {
   store.brokenId = (await approved(store, "2026-12-01T14:58:00Z")).id; // first in line
   const fine = await approved(store, "2026-12-01T14:59:00Z");
 
-  await tick(store, NOW, ok);
+  await tick(store, () => NOW, ok);
 
   assert.equal((await store.get(fine.id))?.status, "posted");
 });
@@ -82,11 +82,27 @@ test("a post stuck on 'sending' for over 10 minutes comes back to you to check",
   const sending = await store.transition(id, "publishing", "system"); // then the server "dies"
   const after = (ms: number) => new Date(Date.parse(sending.updatedAt) + ms);
 
-  await tick(store, after(STUCK_MS), ok);
+  await tick(store, () => after(STUCK_MS), ok);
   assert.equal((await store.get(id))?.status, "publishing"); // exactly 10 minutes: still waiting
 
-  await tick(store, after(STUCK_MS + 1), ok);
+  await tick(store, () => after(STUCK_MS + 1), ok);
   const back = await store.get(id);
   assert.equal(back?.status, "handed_off");
   assert.match(back?.lastError ?? "", /Mark posted/);
+});
+
+test("each post is checked against the time it actually goes out", async () => {
+  const store = new MemoryQueueStore();
+  const first = await approved(store, "2026-12-01T14:59:00Z");
+  const second = await approved(store, "2026-12-01T14:59:30Z");
+  let now = NOW;
+  const slowRun: Sender = async () => {
+    now = new Date(now.getTime() + 16 * 60_000); // time passes during a long run
+    return { externalUrl: "https://www.instagram.com/p/abc123/" };
+  };
+
+  await tick(store, () => now, slowRun);
+
+  assert.equal((await store.get(first.id))?.status, "posted");
+  assert.equal((await store.get(second.id))?.status, "pending"); // 16.5 minutes late by its turn
 });

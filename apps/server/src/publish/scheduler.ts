@@ -1,4 +1,4 @@
-import { CHANNEL_DELIVERY } from "@hexxo/shared";
+import { deliveryOf } from "@hexxo/shared";
 import type { QueueStore } from "../store/queueStore.js";
 import { publishItem } from "./publishItem.js";
 import type { Sender } from "./senders.js";
@@ -25,8 +25,12 @@ async function safely(id: string, step: () => Promise<unknown>): Promise<void> {
  * One run of the timer. First, stuck posts go back to you to check. Then
  * every approved post whose time has come goes out, one at a time, which
  * keeps us under each network's posting limits.
+ *
+ * `clock` is read again before each post: sends take time, and a post near
+ * the end of a long run must be checked against the time it actually goes out.
  */
-export async function tick(store: QueueStore, now: Date, send: Sender): Promise<void> {
+export async function tick(store: QueueStore, clock: () => Date, send: Sender): Promise<void> {
+  const now = clock();
   // updatedAt is when the post started sending: nothing else changes a post mid-send.
   const stuck = (await store.list({ status: "publishing" }))
     .filter((i) => now.getTime() - Date.parse(i.updatedAt) > STUCK_MS);
@@ -36,9 +40,9 @@ export async function tick(store: QueueStore, now: Date, send: Sender): Promise<
 
   for (const item of await store.list({ status: "approved", dueBy: now })) {
     await safely(item.id, () =>
-      CHANNEL_DELIVERY[item.channel] === "handoff"
+      deliveryOf(item.kind, item.channel) === "handoff"
         ? store.transition(item.id, "handed_off", "system") // the dashboard now says "post this now"
-        : publishItem(store, item.id, now, send),
+        : publishItem(store, item.id, clock(), send),
     );
   }
 }
@@ -51,7 +55,7 @@ export async function tick(store: QueueStore, now: Date, send: Sender): Promise<
 export function startScheduler(store: QueueStore, send: Sender): void {
   const run = async () => {
     try {
-      await tick(store, new Date(), send);
+      await tick(store, () => new Date(), send);
     } catch (e) {
       console.error("Timer: run failed", e);
     } finally {

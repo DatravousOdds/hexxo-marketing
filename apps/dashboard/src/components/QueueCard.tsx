@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CHANNEL_DELIVERY, type QueueItem, type Status } from "@hexxo/shared";
+import { deliveryOf, type QueueItem, type Status } from "@hexxo/shared";
 import { ownerActions, type Action } from "./actions";
 import { preview } from "./preview";
 
@@ -61,7 +61,7 @@ export function QueueCard({ item, onMove }: Props) {
         <time className="text-neutral-400" dateTime={item.scheduledFor}>
           {slotFormat.format(new Date(item.scheduledFor))}
         </time>
-        {CHANNEL_DELIVERY[item.channel] === "handoff" && (
+        {deliveryOf(item.kind, item.channel) === "handoff" && (
           <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-neutral-400" title="You post this one yourself">
             hand-off
           </span>
@@ -83,7 +83,7 @@ export function QueueCard({ item, onMove }: Props) {
         <p className="mt-2 rounded bg-sky-500/10 p-2 text-xs text-sky-200">Your note: {item.editNote}. Waiting for the redraft.</p>
       )}
       {item.status === "handed_off" && !item.lastError && (
-        <p className="mt-2 rounded bg-violet-500/10 p-2 text-xs text-violet-200">Time to post this yourself. Press Mark posted once it's up.</p>
+        <p className="mt-2 rounded bg-violet-500/10 p-2 text-xs text-violet-200">Your turn: post, send or set this up yourself, then press Mark posted.</p>
       )}
       {item.lastError && (
         <p className="mt-2 rounded bg-amber-500/10 p-2 text-xs text-amber-200">

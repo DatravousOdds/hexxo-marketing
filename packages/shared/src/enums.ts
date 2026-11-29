@@ -34,7 +34,7 @@ export type Actor = (typeof ACTORS)[number];
  * "handoff": the dashboard gives you the content and you post it yourself.
  * Kept here, not stored per item, because it's a fact about the channel.
  */
-export const CHANNEL_DELIVERY: Record<Channel, "auto" | "handoff"> = {
+const CHANNEL_DELIVERY: Record<Channel, "auto" | "handoff"> = {
   instagram: "auto",
   linkedin: "auto",
   x: "auto",
@@ -45,6 +45,16 @@ export const CHANNEL_DELIVERY: Record<Channel, "auto" | "handoff"> = {
   reddit: "handoff", // always posted by you, inside each subreddit's rules
   site: "handoff",   // SEO pages: you drop the HTML into the site
 };
+
+/**
+ * How one item goes out. Most follow their channel, but a DM is never
+ * auto-sent as a public post, and nothing that spends money is automatic.
+ */
+export function deliveryOf(kind: Kind, channel: Channel): "auto" | "handoff" {
+  if (kind === "ad_proposal") return "handoff";                  // you set up the spend yourself
+  if (kind === "outreach" && channel !== "gmail") return "handoff"; // DMs: you send them
+  return CHANNEL_DELIVERY[channel];
+}
 
 /** Which channels each kind may target. Checked when a draft is created. */
 export const KIND_CHANNELS: Record<Kind, readonly Channel[]> = {
