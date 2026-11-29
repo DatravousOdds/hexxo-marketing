@@ -17,7 +17,7 @@ npm install            # once, at the repo root (links the workspaces)
 npm run dev:server     # http://localhost:4000/health
 npm run dev:dashboard  # http://localhost:5173 (proxies /api to the server)
 npm run typecheck      # strict TypeScript across all three parts
-npm run draft:social   # AI writer: drafts next week's X and Threads posts (needs ANTHROPIC_API_KEY + Supabase)
+npm run draft:social   # AI writer, by hand: drafts next week's X and Threads posts. The server also runs it every Sunday (needs ANTHROPIC_API_KEY + Supabase)
 ```
 
 Copy `apps/server/.env.example` to `apps/server/.env` for local settings. `.env` files are never committed.
