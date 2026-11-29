@@ -2,6 +2,7 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { MemoryQueueStore } from "../src/store/memoryStore.js";
 import { tick, startScheduler, TICK_MS, STUCK_MS } from "../src/publish/scheduler.js";
+import { LATE_GRACE_MS } from "../src/publish/gate.js";
 import type { Sender } from "../src/publish/senders.js";
 
 const NOW = new Date("2026-12-01T15:00:00Z");
@@ -105,4 +106,46 @@ test("each post is checked against the time it actually goes out", async () => {
 
   assert.equal((await store.get(first.id))?.status, "posted");
   assert.equal((await store.get(second.id))?.status, "pending"); // 16.5 minutes late by its turn
+});
+
+test("a post you never approved expires once its window has closed", async () => {
+  const store = new MemoryQueueStore();
+  const { id } = await store.addDraft({
+    weekOf: "2026-11-29", agent: "social", channel: "x", scheduledFor: "2026-12-01T15:00:00Z",
+    content: { kind: "post", caption: "Founding Sellers pay 0% fees in 2027" },
+  });
+  const at = (ms: number) => () => new Date(Date.parse("2026-12-01T15:00:00Z") + ms);
+
+  await tick(store, at(LATE_GRACE_MS), ok);
+  assert.equal((await store.get(id))?.status, "pending"); // the gate could still send it, so you can still approve
+
+  await tick(store, at(LATE_GRACE_MS + 1), ok);
+  const expired = await store.get(id);
+  assert.equal(expired?.status, "expired");
+  assert.match(expired?.lastError ?? "", /posting time passed/);
+});
+
+test("a post waiting on a redraft expires too", async () => {
+  const store = new MemoryQueueStore();
+  const { id } = await store.addDraft({
+    weekOf: "2026-11-29", agent: "social", channel: "x", scheduledFor: "2026-12-01T15:00:00Z",
+    content: { kind: "post", caption: "Founding Sellers pay 0% fees in 2027" },
+  });
+  await store.transition(id, "revising", "owner", { note: "Make it shorter" });
+
+  await tick(store, () => new Date(Date.parse("2026-12-01T15:00:00Z") + LATE_GRACE_MS + 1), ok);
+
+  assert.equal((await store.get(id))?.status, "expired");
+});
+
+test("an approved post that missed its time comes back and expires in the same run, unsent", async () => {
+  const store = new MemoryQueueStore();
+  const item = await approved(store, "2026-12-01T15:00:00Z");
+  const send = mock.fn(ok);
+
+  await tick(store, () => new Date(Date.parse("2026-12-01T15:00:00Z") + LATE_GRACE_MS + 1), send);
+
+  assert.equal(send.mock.callCount(), 0);
+  assert.equal((await store.get(item.id))?.status, "expired");
+  assert.deepEqual((await store.audit(item.id)).map((e) => e.action), ["pending->approved", "approved->pending", "pending->expired"]);
 });

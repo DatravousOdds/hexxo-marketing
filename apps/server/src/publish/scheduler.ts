@@ -1,6 +1,7 @@
 import { deliveryOf } from "@hexxo/shared";
 import type { QueueStore } from "../store/queueStore.js";
 import { publishItem } from "./publishItem.js";
+import { LATE_GRACE_MS } from "./gate.js";
 import type { Sender } from "./senders.js";
 
 /** How often the timer runs. Keep it well under LATE_GRACE_MS, or posts miss their window. */
@@ -11,6 +12,8 @@ export const STUCK_MS = 10 * 60_000;
 
 const STUCK_NOTE =
   "The server stopped while sending this. If it's live, press Mark posted. If not, post it yourself or press Skip.";
+
+const EXPIRED_NOTE = "Its posting time passed, so it can't go out.";
 
 /** Runs one step for one post. A failure is logged and doesn't stop the other posts. */
 async function safely(id: string, step: () => Promise<unknown>): Promise<void> {
@@ -24,7 +27,8 @@ async function safely(id: string, step: () => Promise<unknown>): Promise<void> {
 /**
  * One run of the timer. First, stuck posts go back to you to check. Then
  * every approved post whose time has come goes out, one at a time, which
- * keeps us under each network's posting limits.
+ * keeps us under each network's posting limits. Last, posts still waiting
+ * on you after their window has closed are marked expired.
  *
  * `clock` is read again before each post: sends take time, and a post near
  * the end of a long run must be checked against the time it actually goes out.
@@ -44,6 +48,15 @@ export async function tick(store: QueueStore, clock: () => Date, send: Sender): 
         ? store.transition(item.id, "handed_off", "system") // the dashboard now says "post this now"
         : publishItem(store, item.id, clock(), send),
     );
+  }
+
+  // Runs after sending, so a missed post sent back to you above expires in this same run.
+  // The cutoff is 1ms past the gate's window: a post the gate could still send stays approvable.
+  const cutoff = new Date(now.getTime() - LATE_GRACE_MS - 1);
+  for (const status of ["pending", "revising"] as const) {
+    for (const item of await store.list({ status, dueBy: cutoff })) {
+      await safely(item.id, () => store.transition(item.id, "expired", "system", { note: EXPIRED_NOTE }));
+    }
   }
 }
 
