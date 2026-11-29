@@ -1,9 +1,12 @@
 import type { Content } from "@hexxo/shared";
 
+/** Hashtags as they should appear. Older drafts may have them saved without the "#". */
+const tags = (hashtags: string[]) => hashtags.map((h) => (h.startsWith("#") ? h : `#${h}`)).join(" ");
+
 /** What to paste when you post a hand-off item yourself. Includes the tracking link the card doesn't show. */
 export function copyText(content: Content): string {
   if (content.kind === "post") {
-    return [content.caption, content.hashtags.join(" "), content.link ?? ""].filter(Boolean).join("\n\n");
+    return [content.caption, tags(content.hashtags), content.link ?? ""].filter(Boolean).join("\n\n");
   }
   return preview(content).body;
 }
@@ -12,9 +15,9 @@ export function copyText(content: Content): string {
 export function preview(content: Content): { title: string | null; body: string; extra: string | null } {
   switch (content.kind) {
     case "post":
-      return { title: null, body: content.caption, extra: content.hashtags.join(" ") || null };
+      return { title: null, body: content.caption, extra: tags(content.hashtags) || null };
     case "clip":
-      return { title: `Hook: ${content.hook}`, body: content.caption, extra: content.hashtags.join(" ") || null };
+      return { title: `Hook: ${content.hook}`, body: content.caption, extra: tags(content.hashtags) || null };
     case "email":
       return { title: content.subject, body: content.text, extra: `Segment: ${content.segment}` };
     case "outreach":

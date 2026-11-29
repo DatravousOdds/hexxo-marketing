@@ -73,7 +73,7 @@ export async function draftSocialWeek(store: QueueStore, client: Anthropic, week
         `Write this week's posts for Hexxo, one per slot:`,
         ...slots.map((s) => `- Slot ${s.slot}: ${s.channel === "x" ? "X" : "Threads"}, ${dayName(s.date)}. Caption plus hashtags at most ${s.maxChars} characters.`),
         ``,
-        `Use a different angle for each post. Give each post 0 to 3 hashtags, each one word with no spaces.`,
+        `Use a different angle for each post. Give each post 0 to 3 hashtags, each one word with no spaces, like #sneakers.`,
         `Leave links out of the captions: a hexxo.store link is added to every post automatically.`,
         `Return every slot exactly once.`,
       ].join("\n"),
@@ -96,7 +96,8 @@ export async function draftSocialWeek(store: QueueStore, client: Anthropic, week
       saved.push(await store.addDraft({
         weekOf, agent: "social", channel: s.channel, scheduledFor: noonCentral(s.date),
         content: {
-          kind: "post", caption: post.caption, hashtags: post.hashtags,
+          // Claude sometimes leaves off the "#"; a tag without it would be pasted as a plain word.
+          kind: "post", caption: post.caption, hashtags: post.hashtags.map((h) => (h.startsWith("#") ? h : `#${h}`)),
           link: `https://hexxo.store/?utm_source=${s.channel}&utm_medium=social&utm_campaign=week-${weekOf}`,
         },
       }));

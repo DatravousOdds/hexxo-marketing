@@ -68,3 +68,12 @@ test("won't draft the same week twice, until the first batch is rejected", async
   for (const item of saved) await store.transition(item.id, "rejected", "owner");
   assert.equal((await draftSocialWeek(store, fakeClaude(fivePosts).client, "2026-11-29")).saved.length, 5);
 });
+
+test("hashtags Claude writes without a # are saved with one", async () => {
+  const store = new MemoryQueueStore();
+  const bare = fivePosts.map((p) => ({ ...p, hashtags: ["sneakers", "#resell"] }));
+
+  const { saved } = await draftSocialWeek(store, fakeClaude(bare).client, "2026-11-29");
+
+  assert.deepEqual((saved[0]!.content as { hashtags: string[] }).hashtags, ["#sneakers", "#resell"]);
+});
