@@ -1,7 +1,14 @@
 import type { QueueItem } from "@hexxo/shared";
 
-/** Sends one post to its network and returns the link. Throws if the network refuses. */
+/**
+ * Sends one post to its network and returns the link.
+ * Throw SendRefused only when the network clearly said no and nothing went
+ * out. Any other error means "not sure", and the post goes to you to check.
+ */
 export type Sender = (item: QueueItem) => Promise<{ externalUrl: string }>;
+
+/** The network refused the post, so it's safe to mark it failed and offer Retry. */
+export class SendRefused extends Error {}
 
 /** Pretends to post. Nothing leaves the server. */
 export const sendFake: Sender = async (item) => ({
@@ -10,7 +17,7 @@ export const sendFake: Sender = async (item) => ({
 
 /** Each network (Instagram, X, ...) gets its own real sender in a later step. */
 export const sendReal: Sender = async (item) => {
-  throw new Error(`Real posting to ${item.channel} isn't built yet`);
+  throw new SendRefused(`Real posting to ${item.channel} isn't built yet`);
 };
 
 /**

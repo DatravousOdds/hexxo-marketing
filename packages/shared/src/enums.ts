@@ -46,6 +46,17 @@ export const CHANNEL_DELIVERY: Record<Channel, "auto" | "handoff"> = {
   site: "handoff",   // SEO pages: you drop the HTML into the site
 };
 
+/**
+ * How one item goes out. Most follow their channel, but a DM is never
+ * auto-sent as a public post, and nothing that spends money is automatic.
+ * Every "is this automatic?" question asks here, not CHANNEL_DELIVERY.
+ */
+export function deliveryOf(kind: Kind, channel: Channel): "auto" | "handoff" {
+  if (kind === "ad_proposal") return "handoff";                  // you set up the spend yourself
+  if (kind === "outreach" && channel !== "gmail") return "handoff"; // DMs: you send them
+  return CHANNEL_DELIVERY[channel];
+}
+
 /** Which channels each kind may target. Checked when a draft is created. */
 export const KIND_CHANNELS: Record<Kind, readonly Channel[]> = {
   post: ["instagram", "tiktok", "linkedin", "x", "threads"],

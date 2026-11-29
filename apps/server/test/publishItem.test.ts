@@ -1,9 +1,9 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { MemoryQueueStore } from "../src/store/memoryStore.js";
-import { publishItem } from "../src/publish/publishItem.js";
+import { publishItem, SEND_TIMEOUT_MS } from "../src/publish/publishItem.js";
 import { LATE_GRACE_MS } from "../src/publish/gate.js";
-import type { Sender } from "../src/publish/senders.js";
+import { SendRefused, type Sender } from "../src/publish/senders.js";
 
 const SLOT = "2026-12-01T09:00:00-06:00";
 const slot = new Date(SLOT);
@@ -34,12 +34,35 @@ test("posts at its slot, marking it 'sending' before the network call", async ()
   assert.equal(done?.postedAt !== null, true);
 });
 
-test("a network error marks it failed and saves the message", async () => {
+test("a clear refusal marks it failed and saves the message", async () => {
   const store = new MemoryQueueStore();
   const { id } = await approvedIn(store);
-  const done = await publishItem(store, id, slot, async () => { throw new Error("Instagram said no"); });
+  const done = await publishItem(store, id, slot, async () => { throw new SendRefused("Instagram said no"); });
   assert.equal(done?.status, "failed");
   assert.equal(done?.lastError, "Instagram said no");
+});
+
+test("an unclear error comes to you to check, never 'failed' with its Retry", async () => {
+  const store = new MemoryQueueStore();
+  const { id } = await approvedIn(store);
+  const done = await publishItem(store, id, slot, async () => { throw new Error("connection reset"); });
+  assert.equal(done?.status, "handed_off");
+  assert.match(done?.lastError ?? "", /Not sure this went out \(connection reset\)/);
+});
+
+test("a network that never answers comes to you to check after the time limit", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const store = new MemoryQueueStore();
+  const { id } = await approvedIn(store);
+  let started!: () => void;
+  const sendStarted = new Promise<void>((resolve) => (started = resolve));
+  const hangs: Sender = () => { started(); return new Promise(() => {}); };
+
+  const result = publishItem(store, id, slot, hangs);
+  await sendStarted;
+  t.mock.timers.tick(SEND_TIMEOUT_MS);
+
+  assert.equal((await result)?.status, "handed_off");
 });
 
 test("a missed post goes back to you unsent, with its approval removed", async () => {

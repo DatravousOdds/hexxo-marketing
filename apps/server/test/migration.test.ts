@@ -43,3 +43,7 @@ test("every queue table has RLS on and no grants for the public keys", () => {
   }
   assert.match(sql, /revoke all on table public\.queue_moves, public\.queue_items, public\.queue_audit from anon, authenticated;/);
 });
+
+test("the history table's id counter is closed to the public keys too", () => {
+  assert.match(sql, /revoke all on sequence public\.queue_audit_id_seq from anon, authenticated;/);
+});

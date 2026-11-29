@@ -1,4 +1,4 @@
-import { CHANNEL_DELIVERY, fingerprintOf, type QueueItem } from "@hexxo/shared";
+import { deliveryOf, fingerprintOf, type QueueItem } from "@hexxo/shared";
 
 /** Why the gate said no. The sending step reacts differently to each reason. */
 export type GateBlock =
@@ -18,10 +18,9 @@ export const LATE_GRACE_MS = 15 * 60 * 1000;
  * changes no status and makes no network calls. The caller passes in `now`,
  * so tests can set the clock.
  *
- * The timing checks run last. "Too early" tells the sender to try again
- * later, so the gate only says it when nothing else is wrong. If timing ran
- * first, an edited post would keep returning "too early" until its slot, and
- * you would hear about the edit late.
+ * The timing checks run last, so a post that is both edited and late comes
+ * back to you as "edited", the reason you can act on. The timer only checks
+ * posts at their slot, so an edit is caught then, not when it happens.
  */
 export async function checkGate(item: QueueItem, now: Date): Promise<GateResult> {
   if (item.status !== "approved") return { ok: false, reason: "not_approved" };
@@ -32,7 +31,7 @@ export async function checkGate(item: QueueItem, now: Date): Promise<GateResult>
     return { ok: false, reason: "changed_since_approval" };
   }
 
-  if (CHANNEL_DELIVERY[item.channel] !== "auto") return { ok: false, reason: "handoff_channel" };
+  if (deliveryOf(item.kind, item.channel) !== "auto") return { ok: false, reason: "handoff_channel" };
 
   const lateBy = now.getTime() - Date.parse(item.scheduledFor);
   if (lateBy < 0) return { ok: false, reason: "too_early" };
