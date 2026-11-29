@@ -1,4 +1,5 @@
-import express, { type ErrorRequestHandler } from "express";
+import express, { type ErrorRequestHandler, type RequestHandler } from "express";
+import { requireOwner, supabaseEmailForToken } from "./auth.js";
 import { APP_NAME } from "@hexxo/shared";
 import { MemoryQueueStore } from "./store/memoryStore.js";
 import { SupabaseQueueStore } from "./store/supabaseStore.js";
@@ -18,14 +19,20 @@ if (!SUPABASE_URL !== !SUPABASE_SERVICE_ROLE_KEY) {
   throw new Error("Set both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in apps/server/.env, or neither");
 }
 let store: QueueStore;
+// With Supabase, only the owner's sign-in may use the queue. In memory mode it's
+// sample data on your own machine, and there's no Supabase to sign in with.
+const login: RequestHandler[] = [];
 if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
+  const { OWNER_EMAIL } = process.env;
+  if (!OWNER_EMAIL) throw new Error("Set OWNER_EMAIL in apps/server/.env: only that account can use the dashboard");
   store = new SupabaseQueueStore(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-  console.log("Queue: saved in Supabase");
+  login.push(requireOwner(OWNER_EMAIL, supabaseEmailForToken(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)));
+  console.log("Queue: saved in Supabase. Login: owner only");
 } else {
   const memory = new MemoryQueueStore();
   await seed(memory);
   store = memory;
-  console.log("Queue: in memory with sample posts (resets on restart)");
+  console.log("Queue: in memory with sample posts (resets on restart). Login: off");
 }
 startScheduler(store, send);
 console.log(LIVE ? "Real posting is ON" : "Real posting is off: posts are only pretended");
@@ -37,7 +44,7 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true, app: APP_NAME });
 });
 
-app.use("/queue", queueRouter(store));
+app.use("/queue", ...login, queueRouter(store));
 
 // Last stop for unexpected errors: log the detail, return nothing internal.
 const onError: ErrorRequestHandler = (err, _req, res, _next) => {
