@@ -2,42 +2,53 @@ import { readFileSync } from "node:fs";
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { CAPTION_LIMITS, type Channel, type QueueItem } from "@hexxo/shared";
+import { CAPTION_LIMITS, DAYS, type Business, type QueueItem } from "@hexxo/shared";
 import type { QueueStore } from "../store/queueStore.js";
 
-/** What the writer knows about Hexxo. Edit socialBrief.md to change it; no code change needed. */
+/** What the writer knows about the business. Edit socialBrief.md to change it; no code change needed. */
 const BRIEF = readFileSync(new URL("./socialBrief.md", import.meta.url), "utf8");
 
-/** The week's posts: weekdays at noon in Fort Worth. Days count from the Sunday that names the week. */
-const PLAN: ReadonlyArray<{ day: number; channel: Channel }> = [
-  { day: 1, channel: "x" },
-  { day: 2, channel: "threads" },
-  { day: 3, channel: "x" },
-  { day: 4, channel: "threads" },
-  { day: 5, channel: "x" },
-];
-
-/** Space kept free for the hexxo.store link that goes out with every caption. */
+/** Space kept free for the website link that goes out with every caption. */
 const LINK_ROOM = 30;
 
 const PostsSchema = z.object({
   posts: z.array(z.object({ slot: z.number(), caption: z.string(), hashtags: z.array(z.string()) })),
 });
 
+/** The website with tracking tags, so a sale can be traced back to the post that brought the buyer. */
+function trackedLink(website: string, channel: string, weekOf: string): string {
+  const url = new URL(website); // copes with a trailing slash or a path the site already has
+  url.searchParams.set("utm_source", channel);
+  url.searchParams.set("utm_medium", "social");
+  url.searchParams.set("utm_campaign", `week-${weekOf}`);
+  return url.href;
+}
+
 const addDays = (date: string, days: number) =>
   new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
-/** Noon in Fort Worth on that date, with the right offset whether or not daylight saving is on. */
-export function noonCentral(date: string): string {
-  const offset = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", timeZoneName: "longOffset" })
-    .formatToParts(new Date(`${date}T18:00:00Z`))
-    .find((p) => p.type === "timeZoneName")!.value.replace("GMT", "");
-  return `${date}T12:00:00${offset}`;
+/** How far a timezone is from UTC at one moment, like "-06:00". */
+function offsetAt(moment: number, timeZone: string): string {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
+    .formatToParts(moment).find((p) => p.type === "timeZoneName")!.value; // "GMT-06:00", or just "GMT" at zero
+  return name === "GMT" ? "+00:00" : name.slice(3);
 }
 
-/** The Sunday that names the next batch: today if it's Sunday in Fort Worth, otherwise the coming Sunday. */
-export function nextSunday(now: Date): string {
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(now); // YYYY-MM-DD
+/**
+ * A clock time in a timezone as a full timestamp: ("2026-12-01", "12:00", "America/Chicago")
+ * gives "2026-12-01T12:00:00-06:00". The offset depends on the moment, which depends on
+ * the offset, so it's looked up twice: a first guess, then at the moment that guess gives.
+ * The second look fixes the guess on daylight-saving switch days.
+ */
+export function localTime(date: string, time: string, timeZone: string): string {
+  const guess = offsetAt(Date.parse(`${date}T${time}:00Z`), timeZone);
+  const offset = offsetAt(Date.parse(`${date}T${time}:00${guess}`), timeZone);
+  return `${date}T${time}:00${offset}`;
+}
+
+/** The Sunday that names the next batch: today if it's Sunday in that timezone, otherwise the coming Sunday. */
+export function nextSunday(now: Date, timeZone: string): string {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(now); // YYYY-MM-DD
   const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
   return addDays(today, (7 - weekday) % 7);
 }
@@ -47,14 +58,14 @@ export function nextSunday(now: Date): string {
  * drafts for the owner. Each post goes through addDraft, the same checks as
  * any agent's draft, so one bad post is skipped rather than saved.
  */
-export async function draftSocialWeek(store: QueueStore, client: Anthropic, weekOf: string) {
+export async function draftSocialWeek(store: QueueStore, client: Anthropic, weekOf: string, business: Business) {
   const existing = (await store.list({ weekOf })).filter((i) => i.agent === "social" && i.status !== "rejected");
   if (existing.length > 0) {
     throw new Error(`The week of ${weekOf} already has ${existing.length} social drafts. Reject them to draft again.`);
   }
 
-  const slots = PLAN.map((p, i) => {
-    const date = addDays(weekOf, p.day);
+  const slots = business.weeklyPosts.map((p, i) => {
+    const date = addDays(weekOf, DAYS.indexOf(p.day) + 1);
     return { slot: i + 1, channel: p.channel, date, maxChars: CAPTION_LIMITS[p.channel]! - LINK_ROOM };
   });
   const dayName = (date: string) =>
@@ -70,11 +81,11 @@ export async function draftSocialWeek(store: QueueStore, client: Anthropic, week
     messages: [{
       role: "user",
       content: [
-        `Write this week's posts for Hexxo, one per slot:`,
+        `Write this week's posts for ${business.name}, one per slot:`,
         ...slots.map((s) => `- Slot ${s.slot}: ${s.channel === "x" ? "X" : "Threads"}, ${dayName(s.date)}. Caption plus hashtags at most ${s.maxChars} characters.`),
         ``,
         `Use a different angle for each post. Give each post 0 to 3 hashtags, each one word with no spaces, like #sneakers.`,
-        `Leave links out of the captions: a hexxo.store link is added to every post automatically.`,
+        `Leave links out of the captions: a link to ${business.website} is added to every post automatically.`,
         `Return every slot exactly once.`,
       ].join("\n"),
     }],
@@ -94,11 +105,11 @@ export async function draftSocialWeek(store: QueueStore, client: Anthropic, week
     }
     try {
       saved.push(await store.addDraft({
-        weekOf, agent: "social", channel: s.channel, scheduledFor: noonCentral(s.date),
+        weekOf, agent: "social", channel: s.channel, scheduledFor: localTime(s.date, business.postTime, business.timezone),
         content: {
           // Claude sometimes leaves off the "#"; a tag without it would be pasted as a plain word.
           kind: "post", caption: post.caption, hashtags: post.hashtags.map((h) => (h.startsWith("#") ? h : `#${h}`)),
-          link: `https://hexxo.store/?utm_source=${s.channel}&utm_medium=social&utm_campaign=week-${weekOf}`,
+          link: trackedLink(business.website, s.channel, weekOf),
         },
       }));
     } catch (e) {

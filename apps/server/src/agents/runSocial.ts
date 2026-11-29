@@ -1,6 +1,7 @@
 // Run with `npm run draft:social`. Drafts next week's X and Threads posts into
 // the queue in Supabase, where they wait for your approval on the dashboard.
 import Anthropic from "@anthropic-ai/sdk";
+import { BUSINESS } from "@hexxo/shared";
 import { SupabaseQueueStore } from "../store/supabaseStore.js";
 import { draftSocialWeek, nextSunday } from "./social.js";
 
@@ -10,11 +11,11 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   process.exit(1);
 }
 
-const weekOf = nextSunday(new Date());
+const weekOf = nextSunday(new Date(), BUSINESS.timezone);
 console.log(`Drafting social posts for the week of ${weekOf}...`);
 try {
   const store = new SupabaseQueueStore(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-  const { saved, skipped, usage } = await draftSocialWeek(store, new Anthropic(), weekOf);
+  const { saved, skipped, usage } = await draftSocialWeek(store, new Anthropic(), weekOf, BUSINESS);
   for (const item of saved) {
     const caption = "caption" in item.content ? item.content.caption : "";
     console.log(`  ${item.channel.padEnd(8)} ${item.scheduledFor}  ${caption}`);

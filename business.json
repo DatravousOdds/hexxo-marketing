@@ -1,0 +1,13 @@
+{
+  "name": "Hexxo",
+  "website": "https://hexxo.store",
+  "timezone": "America/Chicago",
+  "postTime": "12:00",
+  "weeklyPosts": [
+    { "day": "Monday", "channel": "x" },
+    { "day": "Tuesday", "channel": "threads" },
+    { "day": "Wednesday", "channel": "x" },
+    { "day": "Thursday", "channel": "threads" },
+    { "day": "Friday", "channel": "x" }
+  ]
+}
