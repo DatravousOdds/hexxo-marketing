@@ -53,6 +53,9 @@ const onError: ErrorRequestHandler = (err, _req, res, _next) => {
 };
 app.use(onError);
 
-app.listen(PORT, () => {
+// Express 5 passes listen errors here (such as the port already in use): stop
+// loudly, rather than print "server on" while another process answers.
+app.listen(PORT, (err) => {
+  if (err) throw err;
   console.log(`${APP_NAME} server on http://localhost:${PORT}`);
 });
