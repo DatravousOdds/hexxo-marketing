@@ -4,6 +4,7 @@ import {
   TransitionError, type AuditEntry, type QueueStore, type TransitionDetails,
 } from "./queueStore.js";
 import { applyTransition, newItem } from "./itemRules.js";
+import { SUPABASE_TIMEOUT_MS, timeLimitedFetch } from "../timeLimitedFetch.js";
 
 /** A queue_items row. The database uses snake_case; this file is the only place that maps it. */
 export type ItemRow = {
@@ -55,7 +56,12 @@ export class SupabaseQueueStore implements QueueStore {
   private db: SupabaseClient;
 
   constructor(url: string, serviceRoleKey: string) {
-    this.db = createClient(url, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    this.db = createClient(url, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      // A hung call would otherwise freeze the posting timer. supabase-js retries reads 3 times
+      // (1s, 2s, 4s apart), so a fully hung read gives up after about 47s; a save after 10s.
+      global: { fetch: timeLimitedFetch(SUPABASE_TIMEOUT_MS) },
+    });
   }
 
   async addDraft(input: unknown): Promise<QueueItem> {
