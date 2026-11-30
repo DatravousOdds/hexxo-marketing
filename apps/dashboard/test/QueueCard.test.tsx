@@ -59,6 +59,20 @@ test("a hand-off post says it's your turn and copies the whole post", async () =
   vi.unstubAllGlobals();
 });
 
+test("a newsletter handed to you copies as an email", async () => {
+  const writeText = vi.fn(async (_text: string) => {});
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  const email = post({
+    agent: "email", kind: "email", channel: "email", status: "handed_off",
+    content: { kind: "email", subject: "This week's drops", preheader: "", html: "<p>Hi</p>", text: "Hi", segment: "Newsletter" },
+  });
+  render(<QueueCard item={email} onMove={vi.fn()} />);
+  fireEvent.click(button("Copy email"));
+  await screen.findByText("Copied");
+  expect(writeText).toHaveBeenCalledWith("Subject: This week's drops\n\nHi");
+  vi.unstubAllGlobals();
+});
+
 test("a posted item has no buttons", () => {
   render(<QueueCard item={post({ status: "posted" })} onMove={vi.fn()} />);
   expect(screen.queryAllByRole("button")).toEqual([]);

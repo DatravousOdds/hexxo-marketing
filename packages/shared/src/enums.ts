@@ -39,7 +39,7 @@ const CHANNEL_DELIVERY: Record<Channel, "auto" | "handoff"> = {
   linkedin: "auto",
   x: "handoff",       // for now: X charges per API post (about 20¢ with a link)
   threads: "handoff", // for now: auto-posting needs a Meta developer app
-  email: "auto",
+  email: "handoff",   // for now: you send the newsletter from your own email tool
   gmail: "auto",
   tiktok: "handoff", // API posts stay private until TikTok's app audit passes
   reddit: "handoff", // always posted by you, inside each subreddit's rules

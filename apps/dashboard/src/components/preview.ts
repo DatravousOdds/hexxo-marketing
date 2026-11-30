@@ -8,6 +8,11 @@ export function copyText(content: Content): string {
   if (content.kind === "post") {
     return [content.caption, tags(content.hashtags), content.link ?? ""].filter(Boolean).join("\n\n");
   }
+  if (content.kind === "email") {
+    // Labelled, since your email tool takes the subject and preview text in their own boxes.
+    const header = [`Subject: ${content.subject}`, content.preheader && `Preview text: ${content.preheader}`];
+    return [header.filter(Boolean).join("\n"), content.text].join("\n\n");
+  }
   return preview(content).body;
 }
 
