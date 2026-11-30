@@ -19,6 +19,7 @@ npm run dev:dashboard  # http://localhost:5173 (proxies /api to the server)
 npm run typecheck      # strict TypeScript across all three parts
 npm test               # shared, server and dashboard tests
 npm run draft:social   # AI writer, by hand: drafts next week's X and Threads posts. The server also runs it every Sunday (needs ANTHROPIC_API_KEY + Supabase)
+npm run draft:newsletter # by hand: drafts Thursday's newsletter from the store's new listings. The server also runs it every Wednesday (also needs STORE_FIREBASE_*)
 ```
 
 Copy `apps/server/.env.example` to `apps/server/.env` for local settings. `.env` files are never committed.

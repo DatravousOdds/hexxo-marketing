@@ -29,6 +29,11 @@ services:
         sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
+      # Your store's public Firebase settings, so the server can write the newsletter on Wednesday.
+      - key: STORE_FIREBASE_PROJECT_ID
+        sync: false
+      - key: STORE_FIREBASE_API_KEY
+        sync: false
       # Public values baked into the dashboard at build time, same as apps/dashboard/.env.
       - key: VITE_SUPABASE_URL
         sync: false

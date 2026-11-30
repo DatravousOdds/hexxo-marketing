@@ -4,10 +4,11 @@ import Anthropic from "@anthropic-ai/sdk";
 import { BUSINESS } from "@hexxo/shared";
 import { SupabaseQueueStore } from "../store/supabaseStore.js";
 import { draftNewsletter, newsletterWeek } from "./newsletter.js";
-import { activeListings, weeklyHighlights } from "./storeListings.js";
+import { activeListings, storeSourceFromEnv, weeklyHighlights } from "./storeListings.js";
 
-const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, STORE_FIREBASE_PROJECT_ID, STORE_FIREBASE_API_KEY } = process.env;
-if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !STORE_FIREBASE_PROJECT_ID || !STORE_FIREBASE_API_KEY) {
+const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
+const source = storeSourceFromEnv(BUSINESS.website);
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !source) {
   console.error("The newsletter needs SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, STORE_FIREBASE_PROJECT_ID and STORE_FIREBASE_API_KEY in apps/server/.env.");
   process.exit(1);
 }
@@ -16,7 +17,6 @@ const now = new Date();
 const weekOf = newsletterWeek(now, BUSINESS.timezone);
 console.log(`Drafting the newsletter for the week of ${weekOf}...`);
 try {
-  const source = { projectId: STORE_FIREBASE_PROJECT_ID, apiKey: STORE_FIREBASE_API_KEY, website: BUSINESS.website };
   const highlights = weeklyHighlights(await activeListings(source, now), now);
   const store = new SupabaseQueueStore(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
   const result = await draftNewsletter(store, new Anthropic(), weekOf, BUSINESS, highlights);
