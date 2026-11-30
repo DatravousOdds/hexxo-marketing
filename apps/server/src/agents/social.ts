@@ -5,8 +5,8 @@ import { z } from "zod";
 import { CAPTION_LIMITS, DAYS, type Business, type QueueItem } from "@hexxo/shared";
 import type { QueueStore } from "../store/queueStore.js";
 
-/** What the writer knows about the business. Edit socialBrief.md to change it; no code change needed. */
-const BRIEF = readFileSync(new URL("./socialBrief.md", import.meta.url), "utf8");
+/** What the writers know about the business. Edit socialBrief.md to change it; no code change needed. */
+export const BRIEF = readFileSync(new URL("./socialBrief.md", import.meta.url), "utf8");
 
 /** Space kept free for the website link that goes out with every caption. */
 const LINK_ROOM = 30;
@@ -15,16 +15,16 @@ const PostsSchema = z.object({
   posts: z.array(z.object({ slot: z.number(), caption: z.string(), hashtags: z.array(z.string()) })),
 });
 
-/** The website with tracking tags, so a sale can be traced back to the post that brought the buyer. */
-function trackedLink(website: string, channel: string, weekOf: string): string {
-  const url = new URL(website); // copes with a trailing slash or a path the site already has
+/** A link with tracking tags, so a sale can be traced back to the post or email that brought the buyer. */
+export function trackedLink(website: string, channel: string, weekOf: string, medium = "social"): string {
+  const url = new URL(website); // copes with a trailing slash, a path, or tags the link already has
   url.searchParams.set("utm_source", channel);
-  url.searchParams.set("utm_medium", "social");
+  url.searchParams.set("utm_medium", medium);
   url.searchParams.set("utm_campaign", `week-${weekOf}`);
   return url.href;
 }
 
-const addDays = (date: string, days: number) =>
+export const addDays = (date: string, days: number) =>
   new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 /** How far a timezone is from UTC at one moment, like "-06:00". */
