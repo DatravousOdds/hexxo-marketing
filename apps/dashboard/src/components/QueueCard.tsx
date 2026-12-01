@@ -101,7 +101,7 @@ export function QueueCard({ item, onMove }: Props) {
           onClick={() => void copy()}
           className={`mt-2 rounded-lg px-3 py-2 text-sm font-medium ${TONE.neutral}`}
         >
-          <span aria-live="polite">{copied ? "Copied" : "Copy post"}</span>
+          <span aria-live="polite">{copied ? "Copied" : item.kind === "email" ? "Copy email" : "Copy post"}</span>
         </button>
       )}
       {item.lastError && (

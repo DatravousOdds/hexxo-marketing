@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DraftInputSchema, canTransition, isTerminal, fingerprint, canonicalJson,
-  STATUSES, BusinessSchema, BUSINESS, type FingerprintInput,
+  STATUSES, BusinessSchema, BUSINESS, deliveryOf, type FingerprintInput,
 } from "../src/index.js";
 
 const base: FingerprintInput = {
@@ -83,4 +83,9 @@ test("business.json is checked: typos and bad values are refused with a reason",
   for (const bad of [{ timezone: "Fort Worth" }, { postTime: "noon" }, { website: "hexxo.store" }, { weeklyPosts: [] }]) {
     assert.equal(BusinessSchema.safeParse({ ...BUSINESS, ...bad }).success, false, JSON.stringify(bad));
   }
+});
+
+// Nothing sends email yet. As "auto", an approved newsletter would be pretend-sent and marked posted.
+test("you send emails yourself: an approved email is handed to you, never sent automatically", () => {
+  assert.equal(deliveryOf("email", "email"), "handoff");
 });
