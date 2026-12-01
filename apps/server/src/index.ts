@@ -10,6 +10,7 @@ import { seed } from "./seed.js";
 import { startScheduler } from "./publish/scheduler.js";
 import { startWeeklyWriter, writerStatus } from "./agents/weeklyWriter.js";
 import { storeSourceFromEnv } from "./agents/storeListings.js";
+import { resendNotifier } from "./notify.js";
 import { LIVE, send } from "./publish/senders.js";
 
 const app = express();
@@ -36,7 +37,13 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
   login.push(requireOwner(OWNER_EMAIL, supabaseEmailForToken(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)));
   console.log("Queue: saved in Supabase. Login: owner only");
   // Supabase only: in memory mode the drafts would vanish on restart but still cost money.
-  if (process.env.ANTHROPIC_API_KEY) startWeeklyWriter(store, storeSourceFromEnv(BUSINESS.website));
+  if (process.env.ANTHROPIC_API_KEY) {
+    // Render sets RENDER_EXTERNAL_URL to the live address; on your machine the dashboard is on Vite's port.
+    const dashboardUrl = process.env.RENDER_EXTERNAL_URL ?? "http://localhost:5173";
+    const { RESEND_API_KEY } = process.env;
+    const notify = RESEND_API_KEY ? resendNotifier(RESEND_API_KEY, OWNER_EMAIL, dashboardUrl, APP_NAME) : null;
+    startWeeklyWriter(store, storeSourceFromEnv(BUSINESS.website), notify);
+  }
 } else {
   const memory = new MemoryQueueStore();
   await seed(memory);
@@ -46,7 +53,7 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
 // Which writers are on, in the log and on the dashboard, so a missing setting is easy to spot.
 const writers = writerStatus({
   supabase: Boolean(SUPABASE_URL), claudeKey: Boolean(process.env.ANTHROPIC_API_KEY),
-  storeSettings: storeSourceFromEnv(BUSINESS.website) !== null, online: process.env.NODE_ENV === "production",
+  storeSettings: storeSourceFromEnv(BUSINESS.website) !== null, resendKey: Boolean(process.env.RESEND_API_KEY), online: process.env.NODE_ENV === "production",
 });
 for (const w of writers) console.log(`${w.name}: ${w.on ? "on" : "off"}. ${w.detail}`);
 startScheduler(store, send);
