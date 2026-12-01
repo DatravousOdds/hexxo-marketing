@@ -1,8 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { BUSINESS } from "@hexxo/shared";
+import { BUSINESS, type WriterStatus } from "@hexxo/shared";
 import type { QueueStore } from "../store/queueStore.js";
 import { draftSocialWeek, nextSunday } from "./social.js";
-import { draftNewsletter, newsletterWeek, SEGMENT, WRITE_DAY } from "./newsletter.js";
+import { draftNewsletter, newsletterWeek, SEGMENT, SEND_DAY, WRITE_DAY } from "./newsletter.js";
 import { activeListings, weeklyHighlights, type StoreSource } from "./storeListings.js";
 
 /** How often the server checks whether it's time to write. Hourly, so a failed try costs one call an hour, not one a minute. */
@@ -30,6 +30,30 @@ export async function newsletterToDraft(store: QueueStore, now: Date, timeZone: 
   const weekOf = newsletterWeek(now, timeZone);
   const written = (await store.list({ weekOf })).some((i) => i.content.kind === "email" && i.content.segment === SEGMENT);
   return written ? null : weekOf;
+}
+
+/** What the server has, to run the writers. */
+export type WriterSetup = { supabase: boolean; claudeKey: boolean; storeSettings: boolean; online: boolean };
+
+/**
+ * Which writers are on, for the dashboard and the start-up log. One that's off names the
+ * missing settings and where to add them, so you don't have to dig through Render's logs.
+ */
+export function writerStatus({ supabase, claudeKey, storeSettings, online }: WriterSetup): WriterStatus[] {
+  if (!supabase) {
+    const detail = "Runs only when the queue is saved in Supabase.";
+    return [{ name: "Posts", on: false, detail }, { name: "Newsletter", on: false, detail }];
+  }
+  const add = (...keys: Array<string | false>) =>
+    `Add ${new Intl.ListFormat("en").format(keys.filter((k) => k !== false))} ${online ? "in Render > Environment" : "to apps/server/.env"} to turn it on.`;
+  return [
+    claudeKey
+      ? { name: "Posts", on: true, detail: "Writes next week's posts every Sunday." }
+      : { name: "Posts", on: false, detail: add("ANTHROPIC_API_KEY") },
+    claudeKey && storeSettings
+      ? { name: "Newsletter", on: true, detail: `Writes ${SEND_DAY}'s newsletter every ${WRITE_DAY}.` }
+      : { name: "Newsletter", on: false, detail: add(!claudeKey && "ANTHROPIC_API_KEY", !storeSettings && "STORE_FIREBASE_PROJECT_ID", !storeSettings && "STORE_FIREBASE_API_KEY") },
+  ];
 }
 
 /**
