@@ -1,10 +1,11 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { BUSINESS, type WriterStatus } from "@hexxo/shared";
+import { BUSINESS, type Agent, type WriterStatus } from "@hexxo/shared";
 import type { Notify } from "../notify.js";
 import type { QueueStore } from "../store/queueStore.js";
 import { draftSocialWeek, nextSunday } from "./social.js";
 import { draftNewsletter, newsletterWeek, SEGMENT, SEND_DAY, WRITE_DAY } from "./newsletter.js";
 import { activeListings, weeklyHighlights, type StoreSource } from "./storeListings.js";
+import { draftVideoWeek, VIDEO_DAYS } from "./videos.js";
 
 /** How often the server checks whether it's time to write. Hourly, so a failed try costs one call an hour, not one a minute. */
 export const WRITER_CHECK_MS = 60 * 60_000;
@@ -14,14 +15,14 @@ const weekdayIn = (timeZone: string, now: Date) =>
 
 /**
  * The week to write now, or null. Only on Sunday in the business's timezone, and only
- * if that week has no social posts at all. Rejected ones count too: after you reject a
- * batch, redrafting is your call (`npm run draft:social`), not a paid surprise.
+ * if that week has nothing from this writer (posts, or video scripts). Rejected ones count
+ * too: after you reject a batch, redrafting is your call (`npm run draft:social`), not a paid surprise.
  */
 // shortcut: check-then-write, so two servers running at once could both draft the same week; make it atomic if we ever run more than one.
-export async function weekToDraft(store: QueueStore, now: Date, timeZone: string): Promise<string | null> {
+export async function weekToDraft(store: QueueStore, now: Date, timeZone: string, agent: Agent = "social"): Promise<string | null> {
   if (weekdayIn(timeZone, now) !== "Sunday") return null;
   const weekOf = nextSunday(now, timeZone);
-  const written = (await store.list({ weekOf })).some((i) => i.agent === "social");
+  const written = (await store.list({ weekOf })).some((i) => i.agent === agent);
   return written ? null : weekOf;
 }
 
@@ -43,7 +44,7 @@ export type WriterSetup = { supabase: boolean; claudeKey: boolean; storeSettings
 export function writerStatus({ supabase, claudeKey, storeSettings, resendKey, online }: WriterSetup): WriterStatus[] {
   if (!supabase) {
     const detail = "Runs only when the queue is saved in Supabase.";
-    return [{ name: "Posts", on: false, detail }, { name: "Newsletter", on: false, detail }, { name: "Email pings", on: false, detail }];
+    return ["Posts", "Videos", "Newsletter", "Email pings"].map((name) => ({ name, on: false, detail }));
   }
   const add = (...keys: Array<string | false>) =>
     `Add ${new Intl.ListFormat("en").format(keys.filter((k) => k !== false))} ${online ? "in Render > Environment" : "to apps/server/.env"} to turn it on.`;
@@ -51,6 +52,9 @@ export function writerStatus({ supabase, claudeKey, storeSettings, resendKey, on
     claudeKey
       ? { name: "Posts", on: true, detail: "Writes next week's posts every Sunday." }
       : { name: "Posts", on: false, detail: add("ANTHROPIC_API_KEY") },
+    claudeKey
+      ? { name: "Videos", on: true, detail: `Writes next week's ${VIDEO_DAYS.length} video scripts every Sunday.` }
+      : { name: "Videos", on: false, detail: add("ANTHROPIC_API_KEY") },
     claudeKey && storeSettings
       ? { name: "Newsletter", on: true, detail: `Writes ${SEND_DAY}'s newsletter every ${WRITE_DAY}.` }
       : { name: "Newsletter", on: false, detail: add(!claudeKey && "ANTHROPIC_API_KEY", !storeSettings && "STORE_FIREBASE_PROJECT_ID", !storeSettings && "STORE_FIREBASE_API_KEY") },
@@ -61,22 +65,34 @@ export function writerStatus({ supabase, claudeKey, storeSettings, resendKey, on
 }
 
 /**
- * One check: writes whatever is due now and emails you when it's ready. Two separate tries,
- * so a problem with one (Claude, Supabase, the store) never stops the other.
+ * One check: writes whatever is due now and sends you one email about all of it. Separate
+ * tries, so a problem with one (Claude, Supabase, the store) never stops the others.
  */
 export async function writeDueDrafts(
   store: QueueStore, client: Anthropic, storeSource: StoreSource | null, notify: Notify | null, now: Date,
 ): Promise<void> {
+  const ready: string[] = [];
   try {
     const weekOf = await weekToDraft(store, now, BUSINESS.timezone);
     if (weekOf) {
       const { saved, skipped } = await draftSocialWeek(store, client, weekOf, BUSINESS);
       console.log(`Writer: ${saved.length} drafts for the week of ${weekOf} are waiting for you`);
       for (const reason of skipped) console.log(`Writer: skipped ${reason}`);
-      if (saved.length > 0) await notify?.("Next week's posts are ready for you to review");
+      if (saved.length > 0) ready.push("next week's posts");
     }
   } catch (e) {
     console.error("Writer: run failed, trying again in an hour", e);
+  }
+  try {
+    const weekOf = await weekToDraft(store, now, BUSINESS.timezone, "video");
+    if (weekOf) {
+      const { saved, skipped } = await draftVideoWeek(store, client, weekOf, BUSINESS);
+      console.log(`Videos: ${saved.length} scripts for the week of ${weekOf} are waiting for you`);
+      for (const reason of skipped) console.log(`Videos: skipped ${reason}`);
+      if (saved.length > 0) ready.push("next week's video scripts");
+    }
+  } catch (e) {
+    console.error("Videos: run failed, trying again in an hour", e);
   }
   try {
     const weekOf = storeSource && (await newsletterToDraft(store, now, BUSINESS.timezone));
@@ -87,11 +103,12 @@ export async function writeDueDrafts(
       console.log(result
         ? `Newsletter: the draft for ${result.item.scheduledFor} is waiting for you`
         : "Newsletter: nothing new listed this week yet, looking again in an hour");
-      if (result) await notify?.(`${SEND_DAY}'s newsletter is ready for you to review`);
+      if (result) ready.push(`${SEND_DAY}'s newsletter`);
     }
   } catch (e) {
     console.error("Newsletter: run failed, trying again in an hour", e);
   }
+  if (ready.length > 0) await notify?.(`Ready to review: ${new Intl.ListFormat("en").format(ready)}`);
 }
 
 /**

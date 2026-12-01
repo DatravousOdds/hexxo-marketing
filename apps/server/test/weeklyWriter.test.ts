@@ -30,6 +30,13 @@ test("a week with social posts isn't written again, even if you rejected them", 
   assert.equal(await weekToDraft(store, sundayNoon, FORT_WORTH), null);
 });
 
+test("the video scripts are checked on their own: a week with posts still gets its videos", async () => {
+  const store = new MemoryQueueStore();
+  await addPost(store);
+  assert.equal(await weekToDraft(store, sundayNoon, FORT_WORTH), null);
+  assert.equal(await weekToDraft(store, sundayNoon, FORT_WORTH, "video"), "2026-11-29");
+});
+
 test("another agent's post that week doesn't stop the social posts", async () => {
   const store = new MemoryQueueStore();
   await addPost(store, "email");
@@ -69,28 +76,31 @@ test("posts or another email that week don't stop the newsletter", async () => {
 
 const setUp = { supabase: true, claudeKey: true, storeSettings: true, resendKey: true, online: true };
 const shown = (setup: typeof setUp) => writerStatus(setup).map((w) => `${w.name}: ${w.on ? "on" : "off"}. ${w.detail}`);
+const newsletterLine = (setup: typeof setUp) => shown(setup).find((line) => line.startsWith("Newsletter:"));
 
 test("with everything set, everything is on and says what it does", () => {
   assert.deepEqual(shown(setUp), [
     "Posts: on. Writes next week's posts every Sunday.",
+    "Videos: on. Writes next week's 2 video scripts every Sunday.",
     "Newsletter: on. Writes Thursday's newsletter every Wednesday.",
     "Email pings: on. Emails you when new drafts are ready to review.",
   ]);
 });
 
 test("online without the store settings, the newsletter is off and says what to add in Render", () => {
-  assert.deepEqual(shown({ ...setUp, storeSettings: false })[1],
+  assert.deepEqual(newsletterLine({ ...setUp, storeSettings: false }),
     "Newsletter: off. Add STORE_FIREBASE_PROJECT_ID and STORE_FIREBASE_API_KEY in Render > Environment to turn it on.");
 });
 
 test("on your machine without any keys, everything is off and names every missing setting", () => {
   assert.deepEqual(shown({ ...setUp, claudeKey: false, storeSettings: false, resendKey: false, online: false }), [
     "Posts: off. Add ANTHROPIC_API_KEY to apps/server/.env to turn it on.",
+    "Videos: off. Add ANTHROPIC_API_KEY to apps/server/.env to turn it on.",
     "Newsletter: off. Add ANTHROPIC_API_KEY, STORE_FIREBASE_PROJECT_ID, and STORE_FIREBASE_API_KEY to apps/server/.env to turn it on.",
     "Email pings: off. Add RESEND_API_KEY to apps/server/.env to turn it on.",
   ]);
   // The store settings alone aren't enough: Claude writes the words.
-  assert.equal(shown({ ...setUp, claudeKey: false })[1], "Newsletter: off. Add ANTHROPIC_API_KEY in Render > Environment to turn it on.");
+  assert.equal(newsletterLine({ ...setUp, claudeKey: false }), "Newsletter: off. Add ANTHROPIC_API_KEY in Render > Environment to turn it on.");
 });
 
 test("with the queue in memory, everything is off, even with every key", () => {
@@ -104,11 +114,12 @@ const claude = {
     parsed_output: {
       posts: Array.from({ length: 10 }, (_, i) => ({ slot: i + 1, caption: `Post ${i + 1}`, hashtags: [] })),
       subject: "New this week", preheader: "Fresh pairs", intro: "Here's what landed.",
+      scripts: [1, 2].map((slot) => ({ slot, hook: "Hook", shots: ["Tag"], onScreenText: [], caption: "Video", hashtags: [] })),
     },
   }) } },
 } as unknown as Anthropic;
 
-test("on Sunday it writes the posts and emails you once; the next hourly check doesn't email again", async (t) => {
+test("on Sunday it writes the posts and the video scripts, emails you once about both, and not again next hour", async (t) => {
   t.mock.method(console, "log", () => {});
   const store = new MemoryQueueStore();
   const pings: string[] = [];
@@ -117,7 +128,7 @@ test("on Sunday it writes the posts and emails you once; the next hourly check d
   await writeDueDrafts(store, claude, null, notify, sundayNoon);
   await writeDueDrafts(store, claude, null, notify, new Date(sundayNoon.getTime() + 60 * 60_000));
 
-  assert.deepEqual(pings, ["Next week's posts are ready for you to review"]);
+  assert.deepEqual(pings, ["Ready to review: next week's posts and next week's video scripts"]);
 });
 
 test("on Wednesday it writes the newsletter from the store and emails you once", async (t) => {
@@ -135,6 +146,6 @@ test("on Wednesday it writes the newsletter from the store and emails you once",
   await writeDueDrafts(store, claude, source, notify, wednesdayMorning);
   await writeDueDrafts(store, claude, source, notify, new Date(wednesdayMorning.getTime() + 60 * 60_000));
 
-  assert.deepEqual(pings, ["Thursday's newsletter is ready for you to review"]);
+  assert.deepEqual(pings, ["Ready to review: Thursday's newsletter"]);
   assert.equal((await store.list()).length, 1);
 });
