@@ -61,13 +61,20 @@ test("a valid draft parses and gets defaults", () => {
   assert.deepEqual(parsed.media, []);
 });
 
-test("drafts are rejected for wrong channel, long caption, or clip without video", () => {
+test("drafts are rejected for wrong channel, long caption, or a clip posted for you without its video", () => {
   assert.equal(DraftInputSchema.safeParse({ ...draft, channel: "email" }).success, false);
   assert.equal(DraftInputSchema.safeParse({ ...draft, content: { kind: "post", caption: "x".repeat(281) } }).success, false);
   assert.equal(
-    DraftInputSchema.safeParse({ ...draft, channel: "tiktok", content: { kind: "clip", caption: "c", hook: "h" } }).success,
+    DraftInputSchema.safeParse({ ...draft, channel: "instagram", content: { kind: "clip", caption: "c", hook: "h" } }).success,
     false,
   );
+});
+
+test("a TikTok clip can be just the script, since you film and post it yourself", () => {
+  const script = DraftInputSchema.parse({
+    ...draft, channel: "tiktok", content: { kind: "clip", caption: "c", hook: "h", shots: ["Close-up of the tag"] },
+  });
+  assert.deepEqual(script.content.kind === "clip" && script.content.shots, ["Close-up of the tag"]);
 });
 
 test("an agent can't hand in an approved item", () => {

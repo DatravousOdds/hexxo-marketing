@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { deliveryOf, type QueueItem, type Status } from "@hexxo/shared";
+import { deliveryOf, type Kind, type QueueItem, type Status } from "@hexxo/shared";
 import { ownerActions, type Action } from "./actions";
 import { copyText, preview } from "./preview";
 
@@ -20,6 +20,9 @@ const TONE: Record<Action["tone"], string> = {
   neutral: "bg-neutral-800 text-neutral-100 hover:bg-neutral-700",
   danger: "bg-neutral-800 text-red-300 hover:bg-red-950",
 };
+
+/** What the Copy button gives you, when it isn't a post. */
+const COPY_LABEL: Partial<Record<Kind, string>> = { email: "Copy email", clip: "Copy caption" };
 
 const slotFormat = new Intl.DateTimeFormat(undefined, {
   weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
@@ -101,7 +104,7 @@ export function QueueCard({ item, onMove }: Props) {
           onClick={() => void copy()}
           className={`mt-2 rounded-lg px-3 py-2 text-sm font-medium ${TONE.neutral}`}
         >
-          <span aria-live="polite">{copied ? "Copied" : item.kind === "email" ? "Copy email" : "Copy post"}</span>
+          <span aria-live="polite">{copied ? "Copied" : (COPY_LABEL[item.kind] ?? "Copy post")}</span>
         </button>
       )}
       {item.lastError && (
