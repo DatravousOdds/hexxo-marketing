@@ -10,7 +10,8 @@
     "dev:dashboard": "npm run dev -w @hexxo/dashboard",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "draft:social": "npm run draft:social -w @hexxo/server"
+    "draft:social": "npm run draft:social -w @hexxo/server",
+    "draft:newsletter": "npm run draft:newsletter -w @hexxo/server"
   },
   "engines": {
     "node": ">=22"
