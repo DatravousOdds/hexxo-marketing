@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { BUSINESS, type Agent, type WriterStatus } from "@hexxo/shared";
+import { BUSINESS, type Agent, type WriterLine, type WriterStatus } from "@hexxo/shared";
 import type { Notify } from "../notify.js";
 import type { QueueStore } from "../store/queueStore.js";
 import { draftSocialWeek, nextSunday } from "./social.js";
@@ -41,7 +41,7 @@ export type WriterSetup = { supabase: boolean; claudeKey: boolean; storeSettings
  * Which writers are on, for the dashboard and the start-up log. One that's off names the
  * missing settings and where to add them, so you don't have to dig through Render's logs.
  */
-export function writerStatus({ supabase, claudeKey, storeSettings, resendKey, online }: WriterSetup): Omit<WriterStatus, "problem">[] {
+export function writerStatus({ supabase, claudeKey, storeSettings, resendKey, online }: WriterSetup): WriterLine[] {
   if (!supabase) {
     const detail = "Runs only when the queue is saved in Supabase.";
     return ["Posts", "Videos", "Newsletter", "Email pings"].map((name) => ({ name, on: false, detail }));

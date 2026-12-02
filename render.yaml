@@ -31,6 +31,11 @@ services:
         sync: false
       - key: RESEND_API_KEY # emails you when drafts are ready
         sync: false
+      # Your Meta app's Threads ID and secret (Threads use case), so you can connect Threads from the dashboard.
+      - key: THREADS_APP_ID
+        sync: false
+      - key: THREADS_APP_SECRET
+        sync: false
       # Your store's public Firebase settings, so the server can write the newsletter on Wednesday.
       - key: STORE_FIREBASE_PROJECT_ID
         sync: false
