@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { QueueItemSchema, type QueueItem, type Status } from "@hexxo/shared";
+import { QueueItemSchema, WriterStatusSchema, type QueueItem, type Status, type WriterStatus } from "@hexxo/shared";
 import { accessToken, supabase } from "./auth";
 
 // The dashboard checks what the server sends with the same schema the server
@@ -39,4 +39,8 @@ export function moveItem(id: string, to: Status, note?: string): Promise<QueueIt
     method: "POST",
     body: JSON.stringify({ to, note }),
   });
+}
+
+export function fetchStatus(): Promise<WriterStatus[]> {
+  return request("/status", z.array(WriterStatusSchema));
 }

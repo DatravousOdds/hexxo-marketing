@@ -8,7 +8,7 @@ import type { QueueStore } from "./store/queueStore.js";
 import { queueRouter } from "./routes/queue.js";
 import { seed } from "./seed.js";
 import { startScheduler } from "./publish/scheduler.js";
-import { startWeeklyWriter } from "./agents/weeklyWriter.js";
+import { startWeeklyWriter, writerStatus } from "./agents/weeklyWriter.js";
 import { storeSourceFromEnv } from "./agents/storeListings.js";
 import { LIVE, send } from "./publish/senders.js";
 
@@ -36,22 +36,19 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
   login.push(requireOwner(OWNER_EMAIL, supabaseEmailForToken(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)));
   console.log("Queue: saved in Supabase. Login: owner only");
   // Supabase only: in memory mode the drafts would vanish on restart but still cost money.
-  if (process.env.ANTHROPIC_API_KEY) {
-    const storeSource = storeSourceFromEnv(BUSINESS.website);
-    startWeeklyWriter(store, storeSource);
-    console.log("Writer: on, drafts each week's posts on Sunday");
-    console.log(storeSource
-      ? "Newsletter: on, drafts Thursday's newsletter on Wednesday"
-      : "Newsletter: off (add STORE_FIREBASE_PROJECT_ID and STORE_FIREBASE_API_KEY to apps/server/.env to turn it on)");
-  } else {
-    console.log("Writer: off (add ANTHROPIC_API_KEY to apps/server/.env to turn it on)");
-  }
+  if (process.env.ANTHROPIC_API_KEY) startWeeklyWriter(store, storeSourceFromEnv(BUSINESS.website));
 } else {
   const memory = new MemoryQueueStore();
   await seed(memory);
   store = memory;
   console.log("Queue: in memory with sample posts (resets on restart). Login: off");
 }
+// Which writers are on, in the log and on the dashboard, so a missing setting is easy to spot.
+const writers = writerStatus({
+  supabase: Boolean(SUPABASE_URL), claudeKey: Boolean(process.env.ANTHROPIC_API_KEY),
+  storeSettings: storeSourceFromEnv(BUSINESS.website) !== null, online: process.env.NODE_ENV === "production",
+});
+for (const w of writers) console.log(`${w.name}: ${w.on ? "on" : "off"}. ${w.detail}`);
 startScheduler(store, send);
 console.log(LIVE ? "Real posting is ON" : "Real posting is off: posts are only pretended");
 
@@ -64,6 +61,10 @@ app.get("/health", (_req, res) => {
 
 // The same /api path the dashboard calls, whether through Vite's dev proxy or in production.
 app.use("/api/queue", ...login, queueRouter(store));
+// Owner only: which settings are missing is nobody else's business.
+app.get("/api/status", ...login, (_req, res) => {
+  res.json(writers);
+});
 
 // The built dashboard (npm run build -w @hexxo/dashboard): the whole app lives at one
 // address, so its /api calls need no CORS. In development, Vite serves it instead.

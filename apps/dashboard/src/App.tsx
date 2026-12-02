@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { APP_NAME, type QueueItem, type Status } from "@hexxo/shared";
-import { fetchQueue, moveItem } from "./api";
+import { APP_NAME, type QueueItem, type Status, type WriterStatus } from "@hexxo/shared";
+import { fetchQueue, fetchStatus, moveItem } from "./api";
 import { supabase } from "./auth";
 import { QueueCard } from "./components/QueueCard";
+import { Writers } from "./components/Writers";
 
 type Tab = "review" | "approved" | "all";
 const TABS: { id: Tab; label: string; match: (s: Status) => boolean }[] = [
@@ -23,6 +24,10 @@ export default function App() {
   }, []);
 
   useEffect(load, [load]);
+
+  const [writers, setWriters] = useState<WriterStatus[] | null>(null);
+  // If this fails, the queue fails the same way and its message already says why.
+  useEffect(() => { fetchStatus().then(setWriters).catch(() => {}); }, []);
 
   // Replace the one item the server returned, rather than refetching the list.
   const onMove = useCallback(async (id: string, to: Status, note?: string) => {
@@ -53,6 +58,8 @@ export default function App() {
           </button>
         )}
       </header>
+
+      {writers && <Writers writers={writers} />}
 
       <nav className="mt-5 flex gap-1 rounded-lg bg-neutral-900 p-1" aria-label="Queue filter">
         {TABS.map((t) => (
