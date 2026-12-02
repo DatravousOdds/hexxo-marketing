@@ -1,7 +1,7 @@
 import { z } from "zod";
 import {
   AgentSchema, ChannelSchema, KindSchema, StatusSchema,
-  CAPTION_LIMITS, KIND_CHANNELS,
+  CAPTION_LIMITS, KIND_CHANNELS, deliveryOf,
 } from "./enums.js";
 import { ContentSchema } from "./content.js";
 
@@ -38,7 +38,8 @@ export const DraftInputSchema = z
     if (limit && "caption" in d.content && d.content.caption.length > limit) {
       ctx.addIssue({ code: "custom", path: ["content", "caption"], message: `Over ${d.channel}'s ${limit}-character limit` });
     }
-    if (kind === "clip" && !d.media.some((m) => m.kind === "video")) {
+    // A clip you post yourself can be just the script: you film it. One posted for you needs the video.
+    if (kind === "clip" && deliveryOf(kind, d.channel) === "auto" && !d.media.some((m) => m.kind === "video")) {
       ctx.addIssue({ code: "custom", path: ["media"], message: "A clip needs a video" });
     }
   });

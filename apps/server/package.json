@@ -8,7 +8,8 @@
     "typecheck": "tsc -p . && tsc -p test",
     "test": "node --import tsx --test test/*.test.ts",
     "draft:social": "tsx --env-file-if-exists=.env src/agents/runSocial.ts",
-    "draft:newsletter": "tsx --env-file-if-exists=.env src/agents/runNewsletter.ts"
+    "draft:newsletter": "tsx --env-file-if-exists=.env src/agents/runNewsletter.ts",
+    "draft:videos": "tsx --env-file-if-exists=.env src/agents/runVideos.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

@@ -18,6 +18,7 @@ export const ClipContentSchema = z.object({
   caption: nonEmpty,
   hashtags: z.array(z.string().regex(/^#?\w+$/)).max(30).default([]),
   hook: nonEmpty,                 // first line on screen / first words spoken
+  shots: z.array(z.string()).default([]), // what to film, in order, when you film it yourself
   onScreenText: z.array(z.string()).default([]),
   aiGenerated: z.boolean().default(false), // TikTok asks for a label on realistic AI video
 });

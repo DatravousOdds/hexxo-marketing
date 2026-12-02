@@ -8,6 +8,10 @@ export function copyText(content: Content): string {
   if (content.kind === "post") {
     return [content.caption, tags(content.hashtags), content.link ?? ""].filter(Boolean).join("\n\n");
   }
+  if (content.kind === "clip") {
+    // The caption and hashtags you paste when you post. The script is for filming, so it stays on the card.
+    return [content.caption, tags(content.hashtags)].filter(Boolean).join("\n\n");
+  }
   if (content.kind === "email") {
     // Labelled, since your email tool takes the subject and preview text in their own boxes.
     const header = [`Subject: ${content.subject}`, content.preheader && `Preview text: ${content.preheader}`];
@@ -21,8 +25,15 @@ export function preview(content: Content): { title: string | null; body: string;
   switch (content.kind) {
     case "post":
       return { title: null, body: content.caption, extra: tags(content.hashtags) || null };
-    case "clip":
-      return { title: `Hook: ${content.hook}`, body: content.caption, extra: tags(content.hashtags) || null };
+    case "clip": {
+      // The whole script, so you can film from the card.
+      const script = [
+        content.shots.length > 0 && `Film:\n${content.shots.map((s, i) => `${i + 1}. ${s}`).join("\n")}`,
+        content.onScreenText.length > 0 && `On screen:\n${content.onScreenText.map((t) => `• ${t}`).join("\n")}`,
+        `Caption: ${content.caption}`,
+      ];
+      return { title: `Hook: ${content.hook}`, body: script.filter(Boolean).join("\n\n"), extra: tags(content.hashtags) || null };
+    }
     case "email":
       return { title: content.subject, body: content.text, extra: `Segment: ${content.segment}` };
     case "outreach":

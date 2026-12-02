@@ -73,6 +73,21 @@ test("a newsletter handed to you copies as an email", async () => {
   vi.unstubAllGlobals();
 });
 
+test("a video handed to you shows what to film and copies just the caption", async () => {
+  const writeText = vi.fn(async (_text: string) => {});
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  const video = post({
+    agent: "video", kind: "clip", channel: "tiktok", status: "handed_off",
+    content: { kind: "clip", hook: "Is your pair real?", caption: "How QuickCheck works", hashtags: [], shots: ["Close-up of the tag"], onScreenText: [], aiGenerated: false },
+  });
+  render(<QueueCard item={video} onMove={vi.fn()} />);
+  expect(screen.getByText(/1\. Close-up of the tag/)).toBeTruthy();
+  fireEvent.click(button("Copy caption"));
+  await screen.findByText("Copied");
+  expect(writeText).toHaveBeenCalledWith("How QuickCheck works");
+  vi.unstubAllGlobals();
+});
+
 test("a posted item has no buttons", () => {
   render(<QueueCard item={post({ status: "posted" })} onMove={vi.fn()} />);
   expect(screen.queryAllByRole("button")).toEqual([]);
