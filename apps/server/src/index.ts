@@ -11,6 +11,8 @@ import { startScheduler } from "./publish/scheduler.js";
 import { startWeeklyWriter, writerStatus } from "./agents/weeklyWriter.js";
 import { storeSourceFromEnv } from "./agents/storeListings.js";
 import { resendNotifier } from "./notify.js";
+import { SupabaseConnectionStore, type ConnectionStore } from "./connections.js";
+import { threadsLine, threadsLogin } from "./threadsLogin.js";
 import { LIVE, send } from "./publish/senders.js";
 
 const app = express();
@@ -26,7 +28,14 @@ if (!SUPABASE_URL !== !SUPABASE_SERVICE_ROLE_KEY) {
 if (process.env.NODE_ENV === "production" && !SUPABASE_URL) {
   throw new Error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Render > Environment. Online, the server won't run on sample data with login off.");
 }
+// Render sets RENDER_EXTERNAL_URL to the live address; on your machine the dashboard is on Vite's port.
+const dashboardUrl = process.env.RENDER_EXTERNAL_URL ?? "http://localhost:5173";
+const online = process.env.NODE_ENV === "production";
+// Where Threads sends you back after Allow. Your Meta app must list this exact address.
+const threadsRedirect = `${dashboardUrl}/api/threads/callback`;
 let store: QueueStore;
+let connections: ConnectionStore | null = null;
+let threads: ReturnType<typeof threadsLogin> | null = null;
 // Each writer's latest failure, for the dashboard. Empty when the writers aren't running.
 let lastProblems: () => ReadonlyMap<string, { at: string; message: string }> = () => new Map();
 // With Supabase, only the owner's sign-in may use the queue. In memory mode it's
@@ -38,10 +47,13 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
   store = new SupabaseQueueStore(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
   login.push(requireOwner(OWNER_EMAIL, supabaseEmailForToken(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)));
   console.log("Queue: saved in Supabase. Login: owner only");
+  connections = new SupabaseConnectionStore(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+  const { THREADS_APP_ID, THREADS_APP_SECRET } = process.env;
+  if (THREADS_APP_ID && THREADS_APP_SECRET) {
+    threads = threadsLogin({ appId: THREADS_APP_ID, appSecret: THREADS_APP_SECRET, redirectUri: threadsRedirect }, connections);
+  }
   // Supabase only: in memory mode the drafts would vanish on restart but still cost money.
   if (process.env.ANTHROPIC_API_KEY) {
-    // Render sets RENDER_EXTERNAL_URL to the live address; on your machine the dashboard is on Vite's port.
-    const dashboardUrl = process.env.RENDER_EXTERNAL_URL ?? "http://localhost:5173";
     const { RESEND_API_KEY } = process.env;
     const notify = RESEND_API_KEY ? resendNotifier(RESEND_API_KEY, OWNER_EMAIL, dashboardUrl, APP_NAME) : null;
     lastProblems = startWeeklyWriter(store, storeSourceFromEnv(BUSINESS.website), notify);
@@ -55,7 +67,7 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
 // Which writers are on, in the log and on the dashboard, so a missing setting is easy to spot.
 const writers = writerStatus({
   supabase: Boolean(SUPABASE_URL), claudeKey: Boolean(process.env.ANTHROPIC_API_KEY),
-  storeSettings: storeSourceFromEnv(BUSINESS.website) !== null, resendKey: Boolean(process.env.RESEND_API_KEY), online: process.env.NODE_ENV === "production",
+  storeSettings: storeSourceFromEnv(BUSINESS.website) !== null, resendKey: Boolean(process.env.RESEND_API_KEY), online,
 });
 for (const w of writers) console.log(`${w.name}: ${w.on ? "on" : "off"}. ${w.detail}`);
 startScheduler(store, send);
@@ -71,8 +83,24 @@ app.get("/health", (_req, res) => {
 // The same /api path the dashboard calls, whether through Vite's dev proxy or in production.
 app.use("/api/queue", ...login, queueRouter(store));
 // Owner only: which settings are missing is nobody else's business.
-app.get("/api/status", ...login, (_req, res) => {
-  res.json(writers.map((w) => ({ ...w, problem: lastProblems().get(w.name) ?? null })));
+app.get("/api/status", ...login, async (_req, res) => {
+  const threadsSetup = { supabase: connections !== null, appSettings: threads !== null, online, redirectUri: threadsRedirect, timeZone: BUSINESS.timezone };
+  res.json([
+    ...writers.map((w) => ({ ...w, problem: lastProblems().get(w.name) ?? null })),
+    threadsLine(threadsSetup, (await connections?.get("threads")) ?? null, threads?.problem() ?? null, new Date()),
+  ]);
+});
+
+// Connecting Threads. Starting needs your sign-in. Threads' redirect back can't carry it,
+// so the one-time state from start() proves the reply belongs to a Connect you clicked.
+app.post("/api/threads/connect", ...login, (_req, res) => {
+  if (threads) res.json({ url: threads.start() });
+  else res.status(404).json({ error: "Threads isn't set up on the server yet" });
+});
+app.get("/api/threads/callback", async (req, res) => {
+  // A failure is logged and shown on the dashboard's Threads line; you land back on the dashboard either way.
+  await threads?.finish(req.query).catch((e: Error) => console.error(e.message));
+  res.redirect(303, "/");
 });
 
 // The built dashboard (npm run build -w @hexxo/dashboard): the whole app lives at one

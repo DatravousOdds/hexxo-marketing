@@ -44,3 +44,8 @@ export function moveItem(id: string, to: Status, note?: string): Promise<QueueIt
 export function fetchStatus(): Promise<WriterStatus[]> {
   return request("/status", z.array(WriterStatusSchema));
 }
+
+/** Starts connecting an account (like Threads): gives back the network's Allow page to send the browser to. */
+export async function startConnect(path: string): Promise<string> {
+  return (await request(path, z.object({ url: z.url({ protocol: /^https$/ }) }), { method: "POST" })).url;
+}

@@ -44,6 +44,13 @@ test("every queue table has RLS on and no grants for the public keys", () => {
   assert.match(sql, /revoke all on table public\.queue_moves, public\.queue_items, public\.queue_audit from anon, authenticated;/);
 });
 
+test("the connections table, which holds access tokens, is locked like the queue: server only, no deletes", () => {
+  assert.match(sql, /create table public\.queue_connections \(/);
+  assert.match(sql, /alter table public\.queue_connections enable row level security;/);
+  assert.match(sql, /revoke all on table public\.queue_connections from anon, authenticated;/);
+  assert.match(sql, /grant select, insert, update on table public\.queue_connections to service_role;/);
+});
+
 test("the history table's id counter is closed to the public keys too", () => {
   assert.match(sql, /revoke all on sequence public\.queue_audit_id_seq from anon, authenticated;/);
 });
