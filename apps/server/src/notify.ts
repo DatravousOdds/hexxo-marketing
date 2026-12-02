@@ -1,7 +1,10 @@
 import { timeLimitedFetch } from "./timeLimitedFetch.js";
 
-/** Tells you something is waiting. It never throws: a failed ping mustn't undo or repeat the work it's about. */
-export type Notify = (message: string) => Promise<void>;
+/**
+ * Tells you something is waiting, and gives back why it couldn't, or null if it did.
+ * It never throws: a failed ping mustn't undo or repeat the work it's about.
+ */
+export type Notify = (message: string) => Promise<string | null>;
 
 const RESEND_TIMEOUT_MS = 15_000;
 
@@ -32,8 +35,11 @@ export function resendNotifier(
         throw new Error(`HTTP ${res.status}${reason ? `: ${reason}` : ""}`);
       }
       console.log(`Ping: emailed "${message}"`);
+      return null;
     } catch (e) {
-      console.error(`Ping: couldn't email "${message}" (${e instanceof Error ? e.message : String(e)})`);
+      const reason = `Resend: ${e instanceof Error ? e.message : String(e)}`;
+      console.error(`Ping: couldn't email "${message}" (${reason})`);
+      return reason;
     }
   };
 }

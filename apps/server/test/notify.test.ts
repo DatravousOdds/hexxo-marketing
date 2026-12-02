@@ -14,8 +14,10 @@ function resend(status = 200, body: unknown = { id: "49a3999c" }) {
 
 test("emails the owner through Resend, with a link to the dashboard", async () => {
   const { fetchFn, calls } = resend();
-  await resendNotifier("re_test", "owner@example.com", "https://hexxo-marketing.onrender.com", "Hexxo Marketing", fetchFn)(
+  const failure = await resendNotifier("re_test", "owner@example.com", "https://hexxo-marketing.onrender.com", "Hexxo Marketing", fetchFn)(
     "Thursday's newsletter is ready for you to review");
+
+  assert.equal(failure, null);
 
   assert.equal(calls[0]!.url, "https://api.resend.com/emails");
   assert.equal(new Headers(calls[0]!.init.headers).get("Authorization"), "Bearer re_test");
@@ -30,7 +32,8 @@ test("a refused email is logged with Resend's reason, never thrown, and the key 
   const errors = t.mock.method(console, "error", () => {});
   const { fetchFn } = resend(403, { statusCode: 403, message: "You can only send testing emails to your own email address" });
 
-  await resendNotifier("re_test", "someone@example.com", "http://localhost:5173", "Hexxo Marketing", fetchFn)("Hi");
+  const failure = await resendNotifier("re_test", "someone@example.com", "http://localhost:5173", "Hexxo Marketing", fetchFn)("Hi");
+  assert.equal(failure, "Resend: HTTP 403: You can only send testing emails to your own email address");
 
   const logged = String(errors.mock.calls[0]!.arguments[0]);
   assert.match(logged, /HTTP 403: You can only send testing emails/);
@@ -40,6 +43,6 @@ test("a refused email is logged with Resend's reason, never thrown, and the key 
 test("a network failure is logged, never thrown", async (t) => {
   const errors = t.mock.method(console, "error", () => {});
   const down = (async () => { throw new TypeError("fetch failed"); }) as typeof fetch;
-  await resendNotifier("re_test", "owner@example.com", "http://localhost:5173", "Hexxo Marketing", down)("Hi");
-  assert.match(String(errors.mock.calls[0]!.arguments[0]), /couldn't email "Hi" \(fetch failed\)/);
+  assert.equal(await resendNotifier("re_test", "owner@example.com", "http://localhost:5173", "Hexxo Marketing", down)("Hi"), "Resend: fetch failed");
+  assert.match(String(errors.mock.calls[0]!.arguments[0]), /couldn't email "Hi" \(Resend: fetch failed\)/);
 });
