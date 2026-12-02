@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MemoryQueueStore } from "../src/store/memoryStore.js";
-import type Anthropic from "@anthropic-ai/sdk";
-import { newsletterToDraft, weekToDraft, writeDueDrafts, writerStatus } from "../src/agents/weeklyWriter.js";
+import Anthropic from "@anthropic-ai/sdk";
+import { newsletterToDraft, problemText, remember, weekToDraft, writeDueDrafts, writerStatus } from "../src/agents/weeklyWriter.js";
 
 const FORT_WORTH = "America/Chicago";
 const sundayNoon = new Date("2026-11-29T18:00:00Z"); // noon Sunday in Fort Worth
@@ -123,7 +123,7 @@ test("on Sunday it writes the posts and the video scripts, emails you once about
   t.mock.method(console, "log", () => {});
   const store = new MemoryQueueStore();
   const pings: string[] = [];
-  const notify = async (message: string) => { pings.push(message); };
+  const notify = async (message: string) => { pings.push(message); return null; };
 
   await writeDueDrafts(store, claude, null, notify, sundayNoon);
   await writeDueDrafts(store, claude, null, notify, new Date(sundayNoon.getTime() + 60 * 60_000));
@@ -140,7 +140,7 @@ test("on Wednesday it writes the newsletter from the store and emails you once",
   } }])));
   const store = new MemoryQueueStore();
   const pings: string[] = [];
-  const notify = async (message: string) => { pings.push(message); };
+  const notify = async (message: string) => { pings.push(message); return null; };
   const source = { projectId: "p", apiKey: "k", website: "https://hexxo.store" };
 
   await writeDueDrafts(store, claude, source, notify, wednesdayMorning);
@@ -148,4 +148,39 @@ test("on Wednesday it writes the newsletter from the store and emails you once",
 
   assert.deepEqual(pings, ["Ready to review: Thursday's newsletter"]);
   assert.equal((await store.list()).length, 1);
+});
+
+test("a failure reads as words: Claude's own reason, and a plain hint for a wrong key", () => {
+  const body = (message: string) => ({ type: "error", error: { type: "x", message } });
+  assert.equal(problemText(new Anthropic.AuthenticationError(401, body("invalid x-api-key"), undefined, new Headers())),
+    "Claude rejected the API key. Check ANTHROPIC_API_KEY.");
+  assert.equal(problemText(new Anthropic.BadRequestError(400, body("Your credit balance is too low"), undefined, new Headers())),
+    "Claude: Your credit balance is too low");
+  assert.equal(problemText(new Error("Store: couldn't read listings (HTTP 403)")), "Store: couldn't read listings (HTTP 403)");
+});
+
+test("a check reports each job it ran: why it failed, or null when it went fine", async (t) => {
+  t.mock.method(console, "log", () => {});
+  t.mock.method(console, "error", () => {});
+  const down = { beta: { messages: { parse: async () => { throw new Error("Claude timed out"); } } } } as unknown as Anthropic;
+  const pings: string[] = [];
+  const notify = async (message: string) => { pings.push(message); return null; };
+
+  // Sunday: posts and videos both fail, the newsletter isn't due, and there's nothing to email about.
+  assert.deepEqual(await writeDueDrafts(new MemoryQueueStore(), down, null, notify, sundayNoon),
+    { Posts: "Claude timed out", Videos: "Claude timed out" });
+  assert.deepEqual(pings, []);
+
+  // A working Sunday whose email bounces: the writers are fine, the email isn't.
+  const bounce = async () => "Resend: HTTP 403: You can only send testing emails to your own email address";
+  assert.deepEqual(await writeDueDrafts(new MemoryQueueStore(), claude, null, bounce, sundayNoon), {
+    Posts: null, Videos: null, "Email pings": "Resend: HTTP 403: You can only send testing emails to your own email address",
+  });
+});
+
+test("a job's failure is kept until that job works again; jobs that didn't run are left alone", () => {
+  const problems = new Map<string, { at: string; message: string }>();
+  remember(problems, { Posts: "Claude timed out", Newsletter: "Store: HTTP 403" }, sundayNoon);
+  remember(problems, { Posts: null }, wednesdayMorning);
+  assert.deepEqual([...problems], [["Newsletter", { at: sundayNoon.toISOString(), message: "Store: HTTP 403" }]]);
 });

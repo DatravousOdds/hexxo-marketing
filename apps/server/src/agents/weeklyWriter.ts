@@ -41,7 +41,7 @@ export type WriterSetup = { supabase: boolean; claudeKey: boolean; storeSettings
  * Which writers are on, for the dashboard and the start-up log. One that's off names the
  * missing settings and where to add them, so you don't have to dig through Render's logs.
  */
-export function writerStatus({ supabase, claudeKey, storeSettings, resendKey, online }: WriterSetup): WriterStatus[] {
+export function writerStatus({ supabase, claudeKey, storeSettings, resendKey, online }: WriterSetup): Omit<WriterStatus, "problem">[] {
   if (!supabase) {
     const detail = "Runs only when the queue is saved in Supabase.";
     return ["Posts", "Videos", "Newsletter", "Email pings"].map((name) => ({ name, on: false, detail }));
@@ -64,14 +64,29 @@ export function writerStatus({ supabase, claudeKey, storeSettings, resendKey, on
   ];
 }
 
+/** For each job one check ran: null if it went fine, or why it failed, in words. Jobs that weren't due are left out. */
+export type Outcomes = Partial<Record<"Posts" | "Videos" | "Newsletter" | "Email pings", string | null>>;
+type Problem = NonNullable<WriterStatus["problem"]>;
+
+/** A failure in words for the dashboard: Claude's own reason when it gives one, never a stack trace. */
+export function problemText(e: unknown): string {
+  if (e instanceof Anthropic.AuthenticationError) return "Claude rejected the API key. Check ANTHROPIC_API_KEY.";
+  if (e instanceof Anthropic.APIError) {
+    const reason = (e.error as { error?: { message?: string } } | undefined)?.error?.message;
+    return `Claude: ${reason ?? e.message}`;
+  }
+  return (e instanceof Error ? e.message : String(e)).slice(0, 300);
+}
+
 /**
  * One check: writes whatever is due now and sends you one email about all of it. Separate
  * tries, so a problem with one (Claude, Supabase, the store) never stops the others.
  */
 export async function writeDueDrafts(
   store: QueueStore, client: Anthropic, storeSource: StoreSource | null, notify: Notify | null, now: Date,
-): Promise<void> {
+): Promise<Outcomes> {
   const ready: string[] = [];
+  const outcomes: Outcomes = {};
   try {
     const weekOf = await weekToDraft(store, now, BUSINESS.timezone);
     if (weekOf) {
@@ -79,9 +94,11 @@ export async function writeDueDrafts(
       console.log(`Writer: ${saved.length} drafts for the week of ${weekOf} are waiting for you`);
       for (const reason of skipped) console.log(`Writer: skipped ${reason}`);
       if (saved.length > 0) ready.push("next week's posts");
+      outcomes.Posts = null;
     }
   } catch (e) {
     console.error("Writer: run failed, trying again in an hour", e);
+    outcomes.Posts = problemText(e);
   }
   try {
     const weekOf = await weekToDraft(store, now, BUSINESS.timezone, "video");
@@ -90,9 +107,11 @@ export async function writeDueDrafts(
       console.log(`Videos: ${saved.length} scripts for the week of ${weekOf} are waiting for you`);
       for (const reason of skipped) console.log(`Videos: skipped ${reason}`);
       if (saved.length > 0) ready.push("next week's video scripts");
+      outcomes.Videos = null;
     }
   } catch (e) {
     console.error("Videos: run failed, trying again in an hour", e);
+    outcomes.Videos = problemText(e);
   }
   try {
     const weekOf = storeSource && (await newsletterToDraft(store, now, BUSINESS.timezone));
@@ -104,11 +123,22 @@ export async function writeDueDrafts(
         ? `Newsletter: the draft for ${result.item.scheduledFor} is waiting for you`
         : "Newsletter: nothing new listed this week yet, looking again in an hour");
       if (result) ready.push(`${SEND_DAY}'s newsletter`);
+      outcomes.Newsletter = null;
     }
   } catch (e) {
     console.error("Newsletter: run failed, trying again in an hour", e);
+    outcomes.Newsletter = problemText(e);
   }
-  if (ready.length > 0) await notify?.(`Ready to review: ${new Intl.ListFormat("en").format(ready)}`);
+  if (ready.length > 0 && notify) outcomes["Email pings"] = await notify(`Ready to review: ${new Intl.ListFormat("en").format(ready)}`);
+  return outcomes;
+}
+
+/** Keeps each job's latest failure, and forgets it once that job works again. */
+export function remember(problems: Map<string, Problem>, outcomes: Outcomes, now: Date): void {
+  for (const [job, failure] of Object.entries(outcomes)) {
+    if (failure === null) problems.delete(job);
+    else problems.set(job, { at: now.toISOString(), message: failure });
+  }
 }
 
 /**
@@ -116,11 +146,15 @@ export async function writeDueDrafts(
  * Claude call never holds up a post. Checking hourly (instead of at one set time) means a
  * server that was off at midnight still writes once it's back on the day.
  */
-export function startWeeklyWriter(store: QueueStore, storeSource: StoreSource | null, notify: Notify | null): void {
+// shortcut: failures are kept in memory, so a restart (like a deploy) clears them; save them in Supabase if that matters.
+export function startWeeklyWriter(store: QueueStore, storeSource: StoreSource | null, notify: Notify | null): () => ReadonlyMap<string, Problem> {
   const client = new Anthropic();
+  const problems = new Map<string, Problem>();
   const run = async () => {
-    await writeDueDrafts(store, client, storeSource, notify, new Date());
+    const now = new Date();
+    remember(problems, await writeDueDrafts(store, client, storeSource, notify, now), now);
     setTimeout(run, WRITER_CHECK_MS);
   };
   void run();
+  return () => problems;
 }

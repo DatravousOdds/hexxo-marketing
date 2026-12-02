@@ -27,6 +27,8 @@ if (process.env.NODE_ENV === "production" && !SUPABASE_URL) {
   throw new Error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Render > Environment. Online, the server won't run on sample data with login off.");
 }
 let store: QueueStore;
+// Each writer's latest failure, for the dashboard. Empty when the writers aren't running.
+let lastProblems: () => ReadonlyMap<string, { at: string; message: string }> = () => new Map();
 // With Supabase, only the owner's sign-in may use the queue. In memory mode it's
 // sample data on your own machine, and there's no Supabase to sign in with.
 const login: RequestHandler[] = [];
@@ -42,7 +44,7 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
     const dashboardUrl = process.env.RENDER_EXTERNAL_URL ?? "http://localhost:5173";
     const { RESEND_API_KEY } = process.env;
     const notify = RESEND_API_KEY ? resendNotifier(RESEND_API_KEY, OWNER_EMAIL, dashboardUrl, APP_NAME) : null;
-    startWeeklyWriter(store, storeSourceFromEnv(BUSINESS.website), notify);
+    lastProblems = startWeeklyWriter(store, storeSourceFromEnv(BUSINESS.website), notify);
   }
 } else {
   const memory = new MemoryQueueStore();
@@ -70,7 +72,7 @@ app.get("/health", (_req, res) => {
 app.use("/api/queue", ...login, queueRouter(store));
 // Owner only: which settings are missing is nobody else's business.
 app.get("/api/status", ...login, (_req, res) => {
-  res.json(writers);
+  res.json(writers.map((w) => ({ ...w, problem: lastProblems().get(w.name) ?? null })));
 });
 
 // The built dashboard (npm run build -w @hexxo/dashboard): the whole app lives at one
