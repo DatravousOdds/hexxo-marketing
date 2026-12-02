@@ -1,4 +1,4 @@
-import type { QueueItem } from "@hexxo/shared";
+import type { Channel, QueueItem } from "@hexxo/shared";
 
 /**
  * Sends one post to its network and returns the link. Cancel the request when
@@ -16,14 +16,17 @@ export const sendFake: Sender = async (item) => ({
   externalUrl: `https://example.com/fake-post/${item.id}`,
 });
 
-/** Each network (Instagram, X, ...) gets its own real sender in a later step. */
-export const sendReal: Sender = async (item) => {
-  throw new SendRefused(`Real posting to ${item.channel} isn't built yet`);
-};
+/** Posts for real: each network that has a real sender, and a clear "no" for the rest. */
+export function realSender(byChannel: Partial<Record<Channel, Sender>>): Sender {
+  return async (item, signal) => {
+    const send = byChannel[item.channel];
+    if (!send) throw new SendRefused(`Real posting to ${item.channel} isn't built yet`);
+    return send(item, signal);
+  };
+}
 
 /**
  * Real posting only when PUBLISH_LIVE is exactly "true". Unset, typo'd or "TRUE" all stay fake.
  * Read when this file loads, so .env must be loaded by Node's --env-file flag, not from code.
  */
 export const LIVE = process.env.PUBLISH_LIVE === "true";
-export const send: Sender = LIVE ? sendReal : sendFake;
