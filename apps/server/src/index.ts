@@ -12,7 +12,7 @@ import { startWeeklyWriter, writerStatus } from "./agents/weeklyWriter.js";
 import { storeSourceFromEnv } from "./agents/storeListings.js";
 import { resendNotifier } from "./notify.js";
 import { SupabaseConnectionStore, type ConnectionStore } from "./connections.js";
-import { threadsLine, threadsLogin } from "./threadsLogin.js";
+import { currentThreadsLine, threadsLogin } from "./threadsLogin.js";
 import { LIVE, send } from "./publish/senders.js";
 
 const app = express();
@@ -87,7 +87,7 @@ app.get("/api/status", ...login, async (_req, res) => {
   const threadsSetup = { supabase: connections !== null, appSettings: threads !== null, online, redirectUri: threadsRedirect, timeZone: BUSINESS.timezone };
   res.json([
     ...writers.map((w) => ({ ...w, problem: lastProblems().get(w.name) ?? null })),
-    threadsLine(threadsSetup, (await connections?.get("threads")) ?? null, threads?.problem() ?? null, new Date()),
+    await currentThreadsLine(threadsSetup, connections, threads?.problem() ?? null, new Date()),
   ]);
 });
 

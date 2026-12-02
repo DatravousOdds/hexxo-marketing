@@ -90,9 +90,28 @@ export function threadsLogin(
   }
 }
 
+type LineSetup = { supabase: boolean; appSettings: boolean; online: boolean; redirectUri: string; timeZone: string };
+
+/**
+ * The Threads line, reading the saved connection. If it can't be read (say the Supabase
+ * setup file hasn't been run yet), only this line says so; the rest of the list still shows.
+ */
+export async function currentThreadsLine(
+  setup: LineSetup, connections: ConnectionStore | null, problem: WriterStatus["problem"], now: Date,
+): Promise<WriterLine> {
+  try {
+    return threadsLine(setup, (await connections?.get("threads")) ?? null, problem, now);
+  } catch (e) {
+    return {
+      name: "Threads", on: false, detail: "Couldn't read the connection. If you haven't yet, run the newest Supabase setup file.",
+      problem: { at: now.toISOString(), message: e instanceof Error ? e.message : String(e) },
+    };
+  }
+}
+
 /** The Threads line on the dashboard: whether it's connected, and what to do if not. */
 export function threadsLine(
-  setup: { supabase: boolean; appSettings: boolean; online: boolean; redirectUri: string; timeZone: string },
+  setup: LineSetup,
   connection: Connection | null, problem: WriterStatus["problem"], now: Date,
 ): WriterLine {
   const name = "Threads";

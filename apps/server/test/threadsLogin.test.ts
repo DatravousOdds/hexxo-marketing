@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MemoryConnectionStore } from "../src/connections.js";
-import { threadsLine, threadsLogin } from "../src/threadsLogin.js";
+import { currentThreadsLine, threadsLine, threadsLogin } from "../src/threadsLogin.js";
 
 const app = { appId: "app-1", appSecret: "app-secret", redirectUri: "https://hexxo-marketing.onrender.com/api/threads/callback" };
 const NOW = Date.parse("2026-12-02T15:00:00Z");
@@ -107,4 +107,12 @@ test("the Threads line says what to do next, with a Connect button once the app 
   assert.equal(threadsLine(setup, connection, null, at).on, true);
   const ranOut = threadsLine(setup, connection, null, new Date("2027-02-01T00:00:00Z"));
   assert.deepEqual([ranOut.on, ranOut.detail], [false, "The access ran out. Connect again."]);
+});
+
+test("if the connection can't be read (setup file not run yet), only the Threads line says so", async () => {
+  const missingTable = { get: async () => { throw new Error("Supabase: Could not find the table 'public.queue_connections'"); }, save: async () => {} };
+  assert.deepEqual(await currentThreadsLine(setup, missingTable, null, at), {
+    name: "Threads", on: false, detail: "Couldn't read the connection. If you haven't yet, run the newest Supabase setup file.",
+    problem: { at: "2026-12-02T15:00:00.000Z", message: "Supabase: Could not find the table 'public.queue_connections'" },
+  });
 });
