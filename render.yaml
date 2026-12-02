@@ -29,6 +29,8 @@ services:
         sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
+      - key: RESEND_API_KEY # emails you when drafts are ready
+        sync: false
       # Your store's public Firebase settings, so the server can write the newsletter on Wednesday.
       - key: STORE_FIREBASE_PROJECT_ID
         sync: false

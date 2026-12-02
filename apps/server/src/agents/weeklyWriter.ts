@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { BUSINESS, type WriterStatus } from "@hexxo/shared";
+import type { Notify } from "../notify.js";
 import type { QueueStore } from "../store/queueStore.js";
 import { draftSocialWeek, nextSunday } from "./social.js";
 import { draftNewsletter, newsletterWeek, SEGMENT, SEND_DAY, WRITE_DAY } from "./newsletter.js";
@@ -33,16 +34,16 @@ export async function newsletterToDraft(store: QueueStore, now: Date, timeZone: 
 }
 
 /** What the server has, to run the writers. */
-export type WriterSetup = { supabase: boolean; claudeKey: boolean; storeSettings: boolean; online: boolean };
+export type WriterSetup = { supabase: boolean; claudeKey: boolean; storeSettings: boolean; resendKey: boolean; online: boolean };
 
 /**
  * Which writers are on, for the dashboard and the start-up log. One that's off names the
  * missing settings and where to add them, so you don't have to dig through Render's logs.
  */
-export function writerStatus({ supabase, claudeKey, storeSettings, online }: WriterSetup): WriterStatus[] {
+export function writerStatus({ supabase, claudeKey, storeSettings, resendKey, online }: WriterSetup): WriterStatus[] {
   if (!supabase) {
     const detail = "Runs only when the queue is saved in Supabase.";
-    return [{ name: "Posts", on: false, detail }, { name: "Newsletter", on: false, detail }];
+    return [{ name: "Posts", on: false, detail }, { name: "Newsletter", on: false, detail }, { name: "Email pings", on: false, detail }];
   }
   const add = (...keys: Array<string | false>) =>
     `Add ${new Intl.ListFormat("en").format(keys.filter((k) => k !== false))} ${online ? "in Render > Environment" : "to apps/server/.env"} to turn it on.`;
@@ -53,43 +54,55 @@ export function writerStatus({ supabase, claudeKey, storeSettings, online }: Wri
     claudeKey && storeSettings
       ? { name: "Newsletter", on: true, detail: `Writes ${SEND_DAY}'s newsletter every ${WRITE_DAY}.` }
       : { name: "Newsletter", on: false, detail: add(!claudeKey && "ANTHROPIC_API_KEY", !storeSettings && "STORE_FIREBASE_PROJECT_ID", !storeSettings && "STORE_FIREBASE_API_KEY") },
+    resendKey
+      ? { name: "Email pings", on: true, detail: "Emails you when new drafts are ready to review." }
+      : { name: "Email pings", on: false, detail: add("RESEND_API_KEY") },
   ];
 }
 
 /**
- * Writes each week's posts on Sunday and, with the store's settings, the newsletter on
- * Wednesday. It runs on its own timer, apart from the posting timer, so a slow Claude call
- * never holds up a post. Checking every hour (instead of at one set time) means a server
- * that was off at midnight still writes once it's back on the day.
+ * One check: writes whatever is due now and emails you when it's ready. Two separate tries,
+ * so a problem with one (Claude, Supabase, the store) never stops the other.
  */
-export function startWeeklyWriter(store: QueueStore, storeSource: StoreSource | null): void {
+export async function writeDueDrafts(
+  store: QueueStore, client: Anthropic, storeSource: StoreSource | null, notify: Notify | null, now: Date,
+): Promise<void> {
+  try {
+    const weekOf = await weekToDraft(store, now, BUSINESS.timezone);
+    if (weekOf) {
+      const { saved, skipped } = await draftSocialWeek(store, client, weekOf, BUSINESS);
+      console.log(`Writer: ${saved.length} drafts for the week of ${weekOf} are waiting for you`);
+      for (const reason of skipped) console.log(`Writer: skipped ${reason}`);
+      if (saved.length > 0) await notify?.("Next week's posts are ready for you to review");
+    }
+  } catch (e) {
+    console.error("Writer: run failed, trying again in an hour", e);
+  }
+  try {
+    const weekOf = storeSource && (await newsletterToDraft(store, now, BUSINESS.timezone));
+    if (storeSource && weekOf) {
+      const highlights = weeklyHighlights(await activeListings(storeSource, now), now);
+      const result = await draftNewsletter(store, client, weekOf, BUSINESS, highlights);
+      // With nothing new, it looks again next hour, so something listed later on Wednesday still makes it.
+      console.log(result
+        ? `Newsletter: the draft for ${result.item.scheduledFor} is waiting for you`
+        : "Newsletter: nothing new listed this week yet, looking again in an hour");
+      if (result) await notify?.(`${SEND_DAY}'s newsletter is ready for you to review`);
+    }
+  } catch (e) {
+    console.error("Newsletter: run failed, trying again in an hour", e);
+  }
+}
+
+/**
+ * Runs writeDueDrafts every hour, on its own timer apart from the posting timer, so a slow
+ * Claude call never holds up a post. Checking hourly (instead of at one set time) means a
+ * server that was off at midnight still writes once it's back on the day.
+ */
+export function startWeeklyWriter(store: QueueStore, storeSource: StoreSource | null, notify: Notify | null): void {
   const client = new Anthropic();
   const run = async () => {
-    const now = new Date();
-    // Two separate tries, so a problem with one (Claude, Supabase, the store) never stops the other.
-    try {
-      const weekOf = await weekToDraft(store, now, BUSINESS.timezone);
-      if (weekOf) {
-        const { saved, skipped } = await draftSocialWeek(store, client, weekOf, BUSINESS);
-        console.log(`Writer: ${saved.length} drafts for the week of ${weekOf} are waiting for you`);
-        for (const reason of skipped) console.log(`Writer: skipped ${reason}`);
-      }
-    } catch (e) {
-      console.error("Writer: run failed, trying again in an hour", e);
-    }
-    try {
-      const weekOf = storeSource && (await newsletterToDraft(store, now, BUSINESS.timezone));
-      if (storeSource && weekOf) {
-        const highlights = weeklyHighlights(await activeListings(storeSource, now), now);
-        const result = await draftNewsletter(store, client, weekOf, BUSINESS, highlights);
-        // With nothing new, it looks again next hour, so something listed later on Wednesday still makes it.
-        console.log(result
-          ? `Newsletter: the draft for ${result.item.scheduledFor} is waiting for you`
-          : "Newsletter: nothing new listed this week yet, looking again in an hour");
-      }
-    } catch (e) {
-      console.error("Newsletter: run failed, trying again in an hour", e);
-    }
+    await writeDueDrafts(store, client, storeSource, notify, new Date());
     setTimeout(run, WRITER_CHECK_MS);
   };
   void run();

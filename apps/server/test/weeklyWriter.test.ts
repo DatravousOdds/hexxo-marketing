@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MemoryQueueStore } from "../src/store/memoryStore.js";
-import { newsletterToDraft, weekToDraft, writerStatus } from "../src/agents/weeklyWriter.js";
+import type Anthropic from "@anthropic-ai/sdk";
+import { newsletterToDraft, weekToDraft, writeDueDrafts, writerStatus } from "../src/agents/weeklyWriter.js";
 
 const FORT_WORTH = "America/Chicago";
 const sundayNoon = new Date("2026-11-29T18:00:00Z"); // noon Sunday in Fort Worth
@@ -66,13 +67,14 @@ test("posts or another email that week don't stop the newsletter", async () => {
   assert.equal(await newsletterToDraft(store, wednesdayMorning, FORT_WORTH), "2026-11-29");
 });
 
-const setUp = { supabase: true, claudeKey: true, storeSettings: true, online: true };
+const setUp = { supabase: true, claudeKey: true, storeSettings: true, resendKey: true, online: true };
 const shown = (setup: typeof setUp) => writerStatus(setup).map((w) => `${w.name}: ${w.on ? "on" : "off"}. ${w.detail}`);
 
-test("with everything set, both writers are on and say when they write", () => {
+test("with everything set, everything is on and says what it does", () => {
   assert.deepEqual(shown(setUp), [
     "Posts: on. Writes next week's posts every Sunday.",
     "Newsletter: on. Writes Thursday's newsletter every Wednesday.",
+    "Email pings: on. Emails you when new drafts are ready to review.",
   ]);
 });
 
@@ -81,15 +83,58 @@ test("online without the store settings, the newsletter is off and says what to 
     "Newsletter: off. Add STORE_FIREBASE_PROJECT_ID and STORE_FIREBASE_API_KEY in Render > Environment to turn it on.");
 });
 
-test("on your machine without a Claude key, both are off and name every missing setting", () => {
-  assert.deepEqual(shown({ ...setUp, claudeKey: false, storeSettings: false, online: false }), [
+test("on your machine without any keys, everything is off and names every missing setting", () => {
+  assert.deepEqual(shown({ ...setUp, claudeKey: false, storeSettings: false, resendKey: false, online: false }), [
     "Posts: off. Add ANTHROPIC_API_KEY to apps/server/.env to turn it on.",
     "Newsletter: off. Add ANTHROPIC_API_KEY, STORE_FIREBASE_PROJECT_ID, and STORE_FIREBASE_API_KEY to apps/server/.env to turn it on.",
+    "Email pings: off. Add RESEND_API_KEY to apps/server/.env to turn it on.",
   ]);
   // The store settings alone aren't enough: Claude writes the words.
   assert.equal(shown({ ...setUp, claudeKey: false })[1], "Newsletter: off. Add ANTHROPIC_API_KEY in Render > Environment to turn it on.");
 });
 
-test("with the queue in memory, both are off, even with every key", () => {
+test("with the queue in memory, everything is off, even with every key", () => {
   assert.ok(writerStatus({ ...setUp, supabase: false }).every((w) => !w.on));
+});
+
+// A stand-in for Claude that writes posts for every slot, or the newsletter's words.
+const claude = {
+  beta: { messages: { parse: async () => ({
+    stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 },
+    parsed_output: {
+      posts: Array.from({ length: 10 }, (_, i) => ({ slot: i + 1, caption: `Post ${i + 1}`, hashtags: [] })),
+      subject: "New this week", preheader: "Fresh pairs", intro: "Here's what landed.",
+    },
+  }) } },
+} as unknown as Anthropic;
+
+test("on Sunday it writes the posts and emails you once; the next hourly check doesn't email again", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const store = new MemoryQueueStore();
+  const pings: string[] = [];
+  const notify = async (message: string) => { pings.push(message); };
+
+  await writeDueDrafts(store, claude, null, notify, sundayNoon);
+  await writeDueDrafts(store, claude, null, notify, new Date(sundayNoon.getTime() + 60 * 60_000));
+
+  assert.deepEqual(pings, ["Next week's posts are ready for you to review"]);
+});
+
+test("on Wednesday it writes the newsletter from the store and emails you once", async (t) => {
+  t.mock.method(console, "log", () => {});
+  // The store's one new listing, as Firestore returns it.
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify([{ document: {
+    name: "projects/p/databases/(default)/documents/listings/abc",
+    fields: { productName: { stringValue: "Jordan 4 Bred" }, listingPrice: { integerValue: "180" }, createdAt: { timestampValue: "2026-12-01T10:00:00Z" } },
+  } }])));
+  const store = new MemoryQueueStore();
+  const pings: string[] = [];
+  const notify = async (message: string) => { pings.push(message); };
+  const source = { projectId: "p", apiKey: "k", website: "https://hexxo.store" };
+
+  await writeDueDrafts(store, claude, source, notify, wednesdayMorning);
+  await writeDueDrafts(store, claude, source, notify, new Date(wednesdayMorning.getTime() + 60 * 60_000));
+
+  assert.deepEqual(pings, ["Thursday's newsletter is ready for you to review"]);
+  assert.equal((await store.list()).length, 1);
 });
