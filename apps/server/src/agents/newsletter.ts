@@ -9,6 +9,8 @@ import type { Listing, weeklyHighlights } from "./storeListings.js";
 // shortcut: one send time for every business; move it into business.json when a business needs another.
 export const SEND_DAY: (typeof DAYS)[number] = "Thursday";
 export const SEND_TIME = "10:00";
+/** The server writes it the day before, so you have a day to read it. */
+export const WRITE_DAY: (typeof DAYS)[number] = "Wednesday";
 /** Names the newsletter in the queue, so other emails from the email agent don't count as this week's newsletter. */
 export const SEGMENT = "newsletter";
 

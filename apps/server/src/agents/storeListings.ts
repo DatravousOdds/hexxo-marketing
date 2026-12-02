@@ -17,6 +17,12 @@ export type Listing = {
 /** The store's public Firebase web settings (the same ones its pages use) and its website. */
 export type StoreSource = { projectId: string; apiKey: string; website: string };
 
+/** The store settings from apps/server/.env (or Render), or null if either is missing. */
+export function storeSourceFromEnv(website: string): StoreSource | null {
+  const { STORE_FIREBASE_PROJECT_ID: projectId, STORE_FIREBASE_API_KEY: apiKey } = process.env;
+  return projectId && apiKey ? { projectId, apiKey, website } : null;
+}
+
 // shortcut: one page of the 500 newest active listings; page through with a cursor if the store ever has more.
 // It needs them all, not a sample: Firestore can't compare two fields, so "below retail" is found here.
 const MAX_LISTINGS = 500;

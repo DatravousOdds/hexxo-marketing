@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import express, { type ErrorRequestHandler, type RequestHandler } from "express";
 import { requireOwner, supabaseEmailForToken } from "./auth.js";
-import { APP_NAME } from "@hexxo/shared";
+import { APP_NAME, BUSINESS } from "@hexxo/shared";
 import { MemoryQueueStore } from "./store/memoryStore.js";
 import { SupabaseQueueStore } from "./store/supabaseStore.js";
 import type { QueueStore } from "./store/queueStore.js";
@@ -9,6 +9,7 @@ import { queueRouter } from "./routes/queue.js";
 import { seed } from "./seed.js";
 import { startScheduler } from "./publish/scheduler.js";
 import { startWeeklyWriter } from "./agents/weeklyWriter.js";
+import { storeSourceFromEnv } from "./agents/storeListings.js";
 import { LIVE, send } from "./publish/senders.js";
 
 const app = express();
@@ -36,8 +37,12 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
   console.log("Queue: saved in Supabase. Login: owner only");
   // Supabase only: in memory mode the drafts would vanish on restart but still cost money.
   if (process.env.ANTHROPIC_API_KEY) {
-    startWeeklyWriter(store);
+    const storeSource = storeSourceFromEnv(BUSINESS.website);
+    startWeeklyWriter(store, storeSource);
     console.log("Writer: on, drafts each week's posts on Sunday");
+    console.log(storeSource
+      ? "Newsletter: on, drafts Thursday's newsletter on Wednesday"
+      : "Newsletter: off (add STORE_FIREBASE_PROJECT_ID and STORE_FIREBASE_API_KEY to apps/server/.env to turn it on)");
   } else {
     console.log("Writer: off (add ANTHROPIC_API_KEY to apps/server/.env to turn it on)");
   }
