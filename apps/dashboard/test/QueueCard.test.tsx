@@ -107,3 +107,18 @@ test("a failed post waits for you in To review, not just under All", async () =>
   expect(button("Retry")).toBeTruthy();
   vi.unstubAllGlobals();
 });
+
+test("a post being redone stays in To review, and the new version shows up by itself", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let current = post({ status: "revising", editNote: "Make it shorter" });
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(String(url).includes("status") ? [] : [current])));
+  render(<App />);
+  expect(await screen.findByText(/redoing this from your note: “Make it shorter”/)).toBeTruthy();
+
+  current = post({ content: { kind: "post", caption: "New drops", hashtags: [] }, revision: 2 });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(await screen.findByText("New drops")).toBeTruthy();
+  expect(button("Approve")).toBeTruthy();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});

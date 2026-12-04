@@ -93,7 +93,7 @@ export function QueueCard({ item, onMove }: Props) {
         {item.media.length > 0 && ` · ${item.media.length} media`}
       </p>
       {item.status === "revising" && item.editNote && (
-        <p className="mt-2 rounded bg-sky-500/10 p-2 text-xs text-sky-200">Your note: {item.editNote}. Waiting for the redraft.</p>
+        <p className="mt-2 rounded bg-sky-500/10 p-2 text-xs text-sky-200">The writer is redoing this from your note: “{item.editNote}”</p>
       )}
       {item.status === "handed_off" && !item.lastError && (
         <p className="mt-2 rounded bg-violet-500/10 p-2 text-xs text-violet-200">Your turn: post, send or set this up yourself, then press Mark posted.</p>

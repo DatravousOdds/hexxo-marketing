@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   DraftInputSchema, canTransition, fingerprintOf,
-  type Actor, type QueueItem, type Status,
+  type Actor, type Content, type QueueItem, type Status,
 } from "@hexxo/shared";
 import { TransitionError, type TransitionDetails } from "./queueStore.js";
 
@@ -37,6 +37,12 @@ export async function newItem(input: unknown): Promise<QueueItem> {
   };
 }
 
+/** An agent's new version of an item, put through the same checks as a new draft. */
+export async function redraftOf(item: QueueItem, content: Content): Promise<NonNullable<TransitionDetails["redraft"]>> {
+  const checked = await newItem({ ...item, content });
+  return { content: checked.content, fingerprint: checked.fingerprint };
+}
+
 /** The item after a move, or a TransitionError if the move isn't allowed. Saves nothing. */
 export function applyTransition(
   item: QueueItem, to: Status, by: Actor, details: TransitionDetails, now: string,
@@ -65,14 +71,18 @@ export function applyTransition(
     next.approvedAt = null;
   }
   if (to === "revising") next.editNote = note;
+  if (from === "revising" && to === "pending" && details.redraft) {
+    Object.assign(next, details.redraft);
+    next.revision = item.revision + 1;
+  }
   if (to === "rejected") next.rejectReason = note;
   if (to === "posted") {
     next.postedAt = now;
     next.externalUrl = details.externalUrl ?? null;
   }
-  // A note from the system is a problem report, and it belongs to the move
+  // A note from the system or an agent is a problem report, and it belongs to the move
   // that made it. Any other move clears it, so an old "missed its time"
   // never shows on a fresh redraft.
-  next.lastError = by === "system" ? note : null;
+  next.lastError = by === "owner" ? null : note;
   return next;
 }

@@ -9,6 +9,7 @@ import { queueRouter } from "./routes/queue.js";
 import { seed } from "./seed.js";
 import { startScheduler } from "./publish/scheduler.js";
 import { startWeeklyWriter, writerStatus } from "./agents/weeklyWriter.js";
+import { startRedrafts } from "./agents/redraft.js";
 import { storeSourceFromEnv } from "./agents/storeListings.js";
 import { resendNotifier } from "./notify.js";
 import { SupabaseConnectionStore, type ConnectionStore } from "./connections.js";
@@ -69,6 +70,8 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
   store = memory;
   console.log("Queue: in memory with sample posts (resets on restart). Login: off");
 }
+// Edit: the writer redoes a post from your note. Sample posts come back unchanged, so trying it out costs nothing.
+startRedrafts(store, Boolean(SUPABASE_URL && process.env.ANTHROPIC_API_KEY));
 // Which writers are on, in the log and on the dashboard, so a missing setting is easy to spot.
 const writers = writerStatus({
   supabase: Boolean(SUPABASE_URL), claudeKey: Boolean(process.env.ANTHROPIC_API_KEY),

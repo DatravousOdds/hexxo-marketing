@@ -12,7 +12,7 @@ export const BRIEF = readFileSync(new URL("./socialBrief.md", import.meta.url), 
  * Room the link takes in a post, plus the blank lines around the hashtags. X counts any
  * link as 23 characters; Threads counts every character of it, tracking tags included.
  */
-const linkRoom = (channel: string, link: string) => (channel === "x" ? 23 : link.length) + 4;
+export const linkRoom = (channel: string, link: string) => (channel === "x" ? 23 : link.length) + 4;
 
 const PostsSchema = z.object({
   posts: z.array(z.object({ slot: z.number(), caption: z.string(), hashtags: z.array(z.string()) })),
