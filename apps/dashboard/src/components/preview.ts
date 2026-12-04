@@ -14,7 +14,18 @@ export function copyText(content: Content): string {
     const header = [`Subject: ${content.subject}`, content.preheader && `Preview text: ${content.preheader}`];
     return [header.filter(Boolean).join("\n"), content.text].join("\n\n");
   }
+  if (content.kind === "page") return content.html; // what goes into the site
   return preview(content).body;
+}
+
+/** A page's HTML as plain text, so you read every word before approving and nothing in it can run. */
+function pageText(html: string): string {
+  const blocks = [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("h2, p, li")];
+  return blocks.map((el, i) => {
+    const text = el.textContent ?? "";
+    if (el.tagName !== "LI") return `${i > 0 ? "\n\n" : ""}${el.tagName === "H2" ? text.toUpperCase() : text}`;
+    return `${blocks[i - 1]?.tagName === "LI" ? "\n" : "\n\n"}• ${text}`;
+  }).join("");
 }
 
 /** One title + body per kind, so a card can show any item the same way. */
@@ -38,7 +49,7 @@ export function preview(content: Content): { title: string | null; body: string;
     case "reddit_reply":
       return { title: content.title ?? `Reply in ${content.subreddit}`, body: content.body, extra: content.threadUrl ?? null };
     case "page":
-      return { title: content.title, body: content.metaDescription, extra: content.path };
+      return { title: content.title, body: pageText(content.html), extra: `Address: ${content.path} · Google shows: ${content.metaDescription}` };
     case "ad_proposal":
       return {
         title: `Boost for ${content.durationDays} days`,

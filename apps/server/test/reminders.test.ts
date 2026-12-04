@@ -53,6 +53,16 @@ test("at its time, a post you make yourself emails you; one that goes out by its
   assert.match(emails[0]!.details!, /press Mark posted/);
 });
 
+test("a guide is named by its title", async () => {
+  const store = new MemoryQueueStore();
+  const { id } = await store.addDraft({ weekOf: "2026-12-06", agent: "seo_geo", channel: "site", scheduledFor: NOON,
+    content: { kind: "page", path: "/guides/sell", title: "Where to sell sneakers", metaDescription: "x", html: "<p>x</p>" } });
+  await store.transition(id, "approved", "owner");
+  const { emails, notify } = inbox();
+  await tick(store, () => noon, ok, notify);
+  assert.equal(emails[0]!.subject, "Your turn: Guide “Where to sell sneakers”");
+});
+
 test("a post that goes wrong emails you the reason", async () => {
   const store = new MemoryQueueStore();
   await approved(store, "threads");

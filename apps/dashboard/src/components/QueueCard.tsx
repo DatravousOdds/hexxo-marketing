@@ -22,7 +22,7 @@ const TONE: Record<Action["tone"], string> = {
 };
 
 /** What the Copy button gives you, when it isn't a post. */
-const COPY_LABEL: Partial<Record<Kind, string>> = { email: "Copy email", clip: "Copy caption" };
+const COPY_LABEL: Partial<Record<Kind, string>> = { email: "Copy email", clip: "Copy caption", page: "Copy page" };
 
 const slotFormat = new Intl.DateTimeFormat(undefined, {
   weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",

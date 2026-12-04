@@ -39,6 +39,7 @@ Then ask about what goes in the writer's brief:
 - How the posts should sound.
 - Anything the posts must never say or promise.
 - Three to five angles to rotate through across the week.
+- Two or three questions their customers search for, for the weekly guide on their site.
 
 **Done when** the developer has confirmed a summary of every answer above.
 
@@ -52,7 +53,7 @@ Run `npm test -w @hexxo/shared`. When the settings are wrong, the failure names 
 
 ## 4. Write the brief
 
-Rewrite `apps/server/src/agents/socialBrief.md` for their business. Keep the current file's shape: the two opening paragraphs (every post is a draft the owner approves; the brief is background the posts never mention) with the business name swapped in, then the sections About, Voice, Never, and Angles to rotate through, filled from step 2.
+Rewrite `apps/server/src/agents/socialBrief.md` for their business. Keep the current file's shape: the two opening paragraphs (every post is a draft the owner approves; the brief is background the posts never mention) with the business name swapped in, then the sections About, Voice, Never, Angles to rotate through, and Guide topics, filled from step 2.
 
 Show the developer the whole brief and apply their edits.
 
@@ -80,6 +81,6 @@ Go through these one at a time, confirming each before moving on. The README's *
 
 Tell the developer, in a few plain sentences:
 
-- On Sunday the server drafts the coming week's posts, and they appear on the dashboard to approve, edit or reject.
+- On Sunday the server drafts the coming week's posts, two video scripts and a guide for their site, and they appear on the dashboard to approve, edit or reject.
 - X posts are handed to them at posting time to publish themselves. So are Threads posts, until they connect Threads from the dashboard and set `PUBLISH_LIVE` to `true` in Render; then approved ones go out by themselves.
 - To change the schedule or the voice later, edit `business.json` or the brief and redeploy.

@@ -41,3 +41,20 @@ test("a video card shows the whole script: the hook, what to film, the on-screen
 test("Copy caption gives just what you paste when you post the video", () => {
   expect(copyText(script)).toBe("How QuickCheck works\n\n#legitcheck");
 });
+
+const guide = {
+  kind: "page" as const, path: "/guides/sell-sneakers", title: "Where to sell sneakers", metaDescription: "Your options, compared.",
+  html: "<p>Three options &#38; tips.</p>\n<h2>Sell online</h2>\n<p>Take clear photos.</p>\n<ul><li>Heel</li><li>Size tag</li></ul>",
+};
+
+test("a guide's card shows every word of the page, its address and what Google shows", () => {
+  expect(preview(guide)).toEqual({
+    title: "Where to sell sneakers",
+    body: "Three options & tips.\n\nSELL ONLINE\n\nTake clear photos.\n\n• Heel\n• Size tag",
+    extra: "Address: /guides/sell-sneakers · Google shows: Your options, compared.",
+  });
+});
+
+test("Copy page gives the page itself, not its description", () => {
+  expect(copyText(guide)).toBe(guide.html);
+});

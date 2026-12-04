@@ -14,6 +14,7 @@ const name = (channel: Channel) => NAMES[channel] ?? channel[0]!.toUpperCase() +
 function describe({ channel, content }: QueueItem): string {
   const [what, words] =
     content.kind === "email" ? ["Newsletter", content.subject]
+    : content.kind === "page" ? ["Guide", content.title]
     : content.kind === "clip" ? [`${name(channel)} video`, content.hook]
     : [`${name(channel)} post`, "caption" in content ? content.caption : ""];
   const letters = [...words.replace(/\s+/g, " ")]; // whole characters, so an emoji is never cut in half

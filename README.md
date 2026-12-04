@@ -45,6 +45,10 @@ Without Supabase keys, everything runs on sample data in memory and login is off
 
 Real posting stays off until you set `PUBLISH_LIVE` to `true` in Render (type `false` when Render first asks). With it on and Threads connected from the dashboard, approved Threads posts go out by themselves at their time, and the connection renews itself. Everything else, and Threads until then, comes to you to post.
 
+## Guides for your site
+
+Every Sunday the server also drafts one guide: a page that answers something people search for. Topics come from **Guide topics** in `socialBrief.md`, top to bottom, and then the writer picks its own. It's due Saturday at 10am, so you have all week to read it.
+
 ## Use it for your own business
 
 This repo is also a Claude Code plugin. In Claude Code, in an empty folder:

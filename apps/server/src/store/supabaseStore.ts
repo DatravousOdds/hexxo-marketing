@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { Actor, QueueItem, Status } from "@hexxo/shared";
+import type { Actor, Kind, QueueItem, Status } from "@hexxo/shared";
 import {
   TransitionError, type AuditEntry, type QueueStore, type TransitionDetails,
 } from "./queueStore.js";
@@ -71,10 +71,11 @@ export class SupabaseQueueStore implements QueueStore {
     return toItem(row);
   }
 
-  async list(filter: { weekOf?: string; status?: Status; dueBy?: Date } = {}): Promise<QueueItem[]> {
+  async list(filter: { weekOf?: string; status?: Status; kind?: Kind; dueBy?: Date } = {}): Promise<QueueItem[]> {
     let query = this.db.from("queue_items").select("*").order("scheduled_for");
     if (filter.weekOf) query = query.eq("week_of", filter.weekOf);
     if (filter.status) query = query.eq("status", filter.status);
+    if (filter.kind) query = query.eq("kind", filter.kind);
     if (filter.dueBy) query = query.lte("scheduled_for", filter.dueBy.toISOString());
     return (must(await query) as ItemRow[]).map(toItem);
   }

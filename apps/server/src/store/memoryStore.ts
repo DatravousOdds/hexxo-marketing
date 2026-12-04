@@ -1,4 +1,4 @@
-import type { Actor, QueueItem, Status } from "@hexxo/shared";
+import type { Actor, Kind, QueueItem, Status } from "@hexxo/shared";
 import {
   TransitionError, type AuditEntry, type QueueStore, type TransitionDetails,
 } from "./queueStore.js";
@@ -15,10 +15,11 @@ export class MemoryQueueStore implements QueueStore {
     return structuredClone(item);
   }
 
-  async list(filter: { weekOf?: string; status?: Status; dueBy?: Date } = {}): Promise<QueueItem[]> {
+  async list(filter: { weekOf?: string; status?: Status; kind?: Kind; dueBy?: Date } = {}): Promise<QueueItem[]> {
     return [...this.items.values()]
       .filter((i) => !filter.weekOf || i.weekOf === filter.weekOf)
       .filter((i) => !filter.status || i.status === filter.status)
+      .filter((i) => !filter.kind || i.kind === filter.kind)
       .filter((i) => !filter.dueBy || Date.parse(i.scheduledFor) <= filter.dueBy.getTime())
       .sort((a, b) => Date.parse(a.scheduledFor) - Date.parse(b.scheduledFor))
       .map((i) => structuredClone(i)); // callers can't mutate the store by accident

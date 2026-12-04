@@ -40,7 +40,7 @@ const details = (l: Listing) => [
 ].filter(Boolean).join(" · ");
 
 // Product names are typed by sellers, so everything going into the HTML is escaped: a name can't add a link or a script.
-const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const introHtml = (intro: string) => intro.trim().split(/\n\s*\n/).map((p) => `<p>${escape(p)}</p>`);
 

@@ -63,6 +63,15 @@ test("Edit on the newsletter redoes the words and leaves the store's products al
   });
 });
 
+test("Edit on a guide redoes the page and keeps its address", async () => {
+  const store = new MemoryQueueStore();
+  const { id } = await edited(store, { kind: "page", path: "/guides/sell", title: "Old", metaDescription: "Old", html: "<p>Old words</p>" }, "Simpler", "site", "seo_geo");
+  const { client, asked } = fakeClaude({ title: "New", metaDescription: "New", intro: "Simple.", sections: [] });
+  await redraftWaiting(store, client, new Map());
+  assert.deepEqual((await store.get(id))!.content, { kind: "page", path: "/guides/sell", title: "New", metaDescription: "New", html: "<p>Simple.</p>" });
+  assert.match(asked[0]!, /Old words/);
+});
+
 test("a note the writer can't follow comes back saying so", async () => {
   const store = new MemoryQueueStore();
   const { id } = await edited(store, post, "Move it to Friday");
