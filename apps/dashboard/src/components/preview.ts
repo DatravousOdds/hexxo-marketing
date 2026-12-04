@@ -1,12 +1,9 @@
-import type { Content } from "@hexxo/shared";
-
-/** Hashtags as they should appear. Older drafts may have them saved without the "#". */
-const tags = (hashtags: string[]) => hashtags.map((h) => (h.startsWith("#") ? h : `#${h}`)).join(" ");
+import { hashtagLine as tags, postText, type Content } from "@hexxo/shared";
 
 /** What to paste when you post a hand-off item yourself. Includes the tracking link the card doesn't show. */
 export function copyText(content: Content): string {
   if (content.kind === "post") {
-    return [content.caption, tags(content.hashtags), content.link ?? ""].filter(Boolean).join("\n\n");
+    return postText(content);
   }
   if (content.kind === "clip") {
     // The caption and hashtags you paste when you post. The script is for filming, so it stays on the card.

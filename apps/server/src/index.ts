@@ -13,7 +13,8 @@ import { storeSourceFromEnv } from "./agents/storeListings.js";
 import { resendNotifier } from "./notify.js";
 import { SupabaseConnectionStore, type ConnectionStore } from "./connections.js";
 import { currentThreadsLine, threadsLogin } from "./threadsLogin.js";
-import { LIVE, send } from "./publish/senders.js";
+import { LIVE, realSender, sendFake } from "./publish/senders.js";
+import { threadsSender } from "./publish/threads.js";
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 4000);
@@ -70,7 +71,8 @@ const writers = writerStatus({
   storeSettings: storeSourceFromEnv(BUSINESS.website) !== null, resendKey: Boolean(process.env.RESEND_API_KEY), online,
 });
 for (const w of writers) console.log(`${w.name}: ${w.on ? "on" : "off"}. ${w.detail}`);
-startScheduler(store, send);
+// Real posting only with PUBLISH_LIVE=true, and only to networks with a real sender (Threads, once connected).
+startScheduler(store, LIVE ? realSender(connections ? { threads: threadsSender(connections) } : {}) : sendFake);
 console.log(LIVE ? "Real posting is ON" : "Real posting is off: posts are only pretended");
 
 app.use(express.json({ limit: "100kb" }));

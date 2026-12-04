@@ -107,3 +107,12 @@ test("hashtags Claude writes without a # are saved with one", async () => {
 
   assert.deepEqual((saved[0]!.content as { hashtags: string[] }).hashtags, ["#sneakers", "#resell"]);
 });
+
+test("each post's length budget leaves room for its real link: 23 characters on X, the whole link on Threads", async () => {
+  const { client, requests } = fakeClaude(fivePosts);
+  await draftSocialWeek(new MemoryQueueStore(), client, "2026-11-29", hexxo);
+  const prompt: string = requests[0].messages[0].content;
+  const threadsLink = "https://hexxo.store/?utm_source=threads&utm_medium=social&utm_campaign=week-2026-11-29";
+  assert.match(prompt, /Slot 1: X, .*at most 253 characters/); // 280 - 23 - 4
+  assert.match(prompt, new RegExp(`Slot 2: Threads, .*at most ${500 - threadsLink.length - 4} characters`));
+});

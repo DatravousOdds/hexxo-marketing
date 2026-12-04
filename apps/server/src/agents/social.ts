@@ -8,8 +8,11 @@ import type { QueueStore } from "../store/queueStore.js";
 /** What the writers know about the business. Edit socialBrief.md to change it; no code change needed. */
 export const BRIEF = readFileSync(new URL("./socialBrief.md", import.meta.url), "utf8");
 
-/** Space kept free for the website link that goes out with every caption. */
-const LINK_ROOM = 30;
+/**
+ * Room the link takes in a post, plus the blank lines around the hashtags. X counts any
+ * link as 23 characters; Threads counts every character of it, tracking tags included.
+ */
+const linkRoom = (channel: string, link: string) => (channel === "x" ? 23 : link.length) + 4;
 
 const PostsSchema = z.object({
   posts: z.array(z.object({ slot: z.number(), caption: z.string(), hashtags: z.array(z.string()) })),
@@ -66,7 +69,8 @@ export async function draftSocialWeek(store: QueueStore, client: Anthropic, week
 
   const slots = business.weeklyPosts.map((p, i) => {
     const date = addDays(weekOf, DAYS.indexOf(p.day) + 1);
-    return { slot: i + 1, channel: p.channel, date, maxChars: CAPTION_LIMITS[p.channel]! - LINK_ROOM };
+    const link = trackedLink(business.website, p.channel, weekOf);
+    return { slot: i + 1, channel: p.channel, date, link, maxChars: CAPTION_LIMITS[p.channel]! - linkRoom(p.channel, link) };
   });
   const dayName = (date: string) =>
     new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "short", day: "numeric" });
@@ -109,7 +113,7 @@ export async function draftSocialWeek(store: QueueStore, client: Anthropic, week
         content: {
           // Claude sometimes leaves off the "#"; a tag without it would be pasted as a plain word.
           kind: "post", caption: post.caption, hashtags: post.hashtags.map((h) => (h.startsWith("#") ? h : `#${h}`)),
-          link: trackedLink(business.website, s.channel, weekOf),
+          link: s.link,
         },
       }));
     } catch (e) {

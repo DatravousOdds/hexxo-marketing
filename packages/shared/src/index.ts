@@ -9,3 +9,4 @@ export * from "./queueItem.js";
 export * from "./transitions.js";
 export * from "./fingerprint.js";
 export * from "./status.js";
+export * from "./postText.js";
