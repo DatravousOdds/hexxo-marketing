@@ -1,6 +1,6 @@
 import { CAPTION_LIMITS, postText } from "@hexxo/shared";
 import type { ConnectionStore } from "../connections.js";
-import { SendRefused, type Sender } from "./senders.js";
+import { PostByHand, SendRefused, type Sender } from "./senders.js";
 
 const API = "https://graph.threads.com/v1.0";
 /** Meta asks for about 30 seconds between preparing a post and publishing it. */
@@ -22,7 +22,8 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
  * Posts an approved Threads post with your connected account, the way Meta's docs lay it out:
- * prepare it, wait, publish it, then look up its link. Before "publish" nothing is public, so any
+ * prepare it, wait, publish it, then look up its link. One it can't post (no connection, too long)
+ * comes to you before anything is sent. Before "publish" nothing is public, so any
  * failure there is a clear no (it fails, with Retry). A publish that doesn't answer clearly is
  * a "not sure", and comes to you to check, so it can never go out twice.
  */
@@ -30,15 +31,15 @@ export function threadsSender(
   connections: ConnectionStore, fetchFn: typeof fetch = fetch, wait = pause, now: () => number = Date.now,
 ): Sender {
   return async (item, signal) => {
-    if (item.content.kind !== "post") throw new SendRefused("Only text posts go to Threads by themselves.");
+    if (item.content.kind !== "post") throw new PostByHand("Only text posts go to Threads by themselves. Post this one yourself, then press Mark posted.");
     const text = postText(item.content);
     const limit = CAPTION_LIMITS.threads!;
     if (text.length > limit) {
-      throw new SendRefused(`This post is ${text.length} characters with its hashtags and link; Threads allows ${limit}. Edit it, then approve it again.`);
+      throw new PostByHand(`This post is ${text.length} characters with its hashtags and link; Threads allows ${limit}. Shorten it and post it yourself, then press Mark posted.`);
     }
     const account = await connections.get("threads");
     if (!account || Date.parse(account.expiresAt) <= now()) {
-      throw new SendRefused("Threads isn't connected. Press Connect next to Threads on the dashboard, then Retry.");
+      throw new PostByHand("Threads isn't connected. Post this one yourself, then press Mark posted. For the next ones, press Connect next to Threads.");
     }
     const token = account.accessToken;
 

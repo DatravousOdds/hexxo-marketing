@@ -1,7 +1,7 @@
 import type { QueueItem } from "@hexxo/shared";
 import { TransitionError, type QueueStore } from "../store/queueStore.js";
 import { checkGate, type GateBlock } from "./gate.js";
-import { SendRefused, type Sender } from "./senders.js";
+import { PostByHand, SendRefused, type Sender } from "./senders.js";
 
 /** A send with no answer by now goes to you to check. Video uploads may need longer: revisit with real senders. */
 export const SEND_TIMEOUT_MS = 2 * 60_000;
@@ -63,6 +63,7 @@ export async function publishItem(
     ]));
   } catch (e) {
     if (e instanceof SendRefused) return store.transition(id, "failed", "system", { note: errorText(e) });
+    if (e instanceof PostByHand) return store.transition(id, "handed_off", "system", { note: errorText(e) });
     // Not sure it went out (a timeout, a dropped connection). "Failed" would
     // offer Retry and could post it twice, so it goes to you to check.
     return store.transition(id, "handed_off", "system", {

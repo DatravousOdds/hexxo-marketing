@@ -5,6 +5,9 @@ import { tick, startScheduler, TICK_MS, STUCK_MS } from "../src/publish/schedule
 import { LATE_GRACE_MS } from "../src/publish/gate.js";
 import type { Sender } from "../src/publish/senders.js";
 
+// You approve before the slot, whatever day the tests run: the gate also looks at when you said yes.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-30T12:00:00Z") });
+
 const NOW = new Date("2026-12-01T15:00:00Z");
 const ok: Sender = async () => ({ externalUrl: "https://www.instagram.com/p/abc123/" });
 
@@ -150,7 +153,7 @@ test("an approved post that missed its time comes back and expires in the same r
   assert.deepEqual((await store.audit(item.id)).map((e) => e.action), ["pending->approved", "approved->pending", "pending->expired"]);
 });
 
-test("approved X and Threads posts come to you at their time, never to the sender", async () => {
+test("at its time, an approved Threads post goes out by itself and an X post comes to you", async () => {
   const store = new MemoryQueueStore();
   const onX = await approved(store, "2026-12-01T15:00:00Z", "x");
   const onThreads = await approved(store, "2026-12-01T15:00:00Z", "threads");
@@ -158,7 +161,7 @@ test("approved X and Threads posts come to you at their time, never to the sende
 
   await tick(store, () => NOW, send);
 
-  assert.equal(send.mock.callCount(), 0);
+  assert.deepEqual(send.mock.calls.map((c) => c.arguments[0].id), [onThreads.id]);
+  assert.equal((await store.get(onThreads.id))?.status, "posted");
   assert.equal((await store.get(onX.id))?.status, "handed_off");
-  assert.equal((await store.get(onThreads.id))?.status, "handed_off");
 });

@@ -91,7 +91,50 @@ test("a refusal from Threads gives its reason, never the app secret or a token",
   });
 });
 
-const setup = { supabase: true, appSettings: true, online: true, redirectUri: app.redirectUri, timeZone: "America/Chicago" };
+const DAY = 24 * 60 * 60_000;
+const savedWith = async (daysLeft: number) => {
+  const connections = new MemoryConnectionStore();
+  await connections.save({ channel: "threads", accountId: "1789", accessToken: "old-token", expiresAt: new Date(NOW + daysLeft * DAY).toISOString() });
+  return connections;
+};
+const renewal = { "/refresh_access_token": { body: { access_token: "new-token", token_type: "bearer", expires_in: 5_184_000 } } };
+
+test("access a week old is renewed for another 60 days, on the same account", async () => {
+  const connections = await savedWith(53);
+  const { fetchFn, calls } = threadsApi(renewal);
+  await threadsLogin(app, connections, fetchFn, () => NOW).renew();
+
+  assert.deepEqual(Object.fromEntries(calls[0]!.url.searchParams), { grant_type: "th_refresh_token", access_token: "old-token" });
+  assert.deepEqual(await connections.get("threads"), {
+    channel: "threads", accountId: "1789", accessToken: "new-token", expiresAt: "2027-01-31T15:00:00.000Z",
+  });
+});
+
+test("nothing is renewed when it's newer than a week, already ran out, or was never connected", async () => {
+  const { fetchFn, calls } = threadsApi(renewal);
+  for (const connections of [await savedWith(54), await savedWith(0), new MemoryConnectionStore()]) {
+    await threadsLogin(app, connections, fetchFn, () => NOW).renew();
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("a failed renewal keeps the access you have, shows why without the token, and clears once one works", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const connections = await savedWith(30);
+  const replies: Parameters<typeof threadsApi>[0] = { "/refresh_access_token": { status: 400, body: { error: { message: "Try again later" } } } };
+  const login = threadsLogin(app, connections, threadsApi(replies).fetchFn, () => NOW);
+
+  await login.renew();
+  assert.equal((await connections.get("threads"))?.accessToken, "old-token");
+  assert.deepEqual(login.problem(), { at: "2026-12-02T15:00:00.000Z", message: "Threads: couldn't renew the access (HTTP 400: Try again later)" });
+
+  Object.assign(replies, renewal);
+  await login.renew();
+  assert.equal((await connections.get("threads"))?.accessToken, "new-token");
+  assert.equal(login.problem(), null);
+});
+
+const setup = { supabase: true, appSettings: true, live: true, online: true, redirectUri: app.redirectUri, timeZone: "America/Chicago" };
 const connection = { channel: "threads" as const, accountId: "1", accessToken: "t", expiresAt: "2027-01-31T15:00:00.000Z" };
 const at = new Date(NOW);
 
@@ -101,12 +144,14 @@ test("the Threads line says what to do next, with a Connect button once the app 
   });
   assert.deepEqual(threadsLine(setup, null, null, at), {
     name: "Threads", on: false, connectPath: "/threads/connect", problem: null,
-    detail: "Not connected. Your Meta app's redirect address must be https://hexxo-marketing.onrender.com/api/threads/callback",
+    detail: "Not connected, so approved posts come to you. Your Meta app's redirect address must be https://hexxo-marketing.onrender.com/api/threads/callback",
   });
-  assert.equal(threadsLine(setup, connection, null, at).detail, "Connected until Jan 31.");
+  assert.equal(threadsLine(setup, connection, null, at).detail, "Posts what you approve by itself. Connected until Jan 31, and renews itself.");
   assert.equal(threadsLine(setup, connection, null, at).on, true);
   const ranOut = threadsLine(setup, connection, null, new Date("2027-02-01T00:00:00Z"));
-  assert.deepEqual([ranOut.on, ranOut.detail], [false, "The access ran out. Connect again."]);
+  assert.deepEqual([ranOut.on, ranOut.detail], [false, "The access ran out, so approved posts come to you. Connect again."]);
+  const notLive = threadsLine({ ...setup, live: false }, connection, null, at);
+  assert.deepEqual([notLive.on, notLive.detail], [false, "Connected, but real posting is off, so approved posts come to you. Set PUBLISH_LIVE to true in Render > Environment."]);
 });
 
 test("if the connection can't be read (setup file not run yet), only the Threads line says so", async () => {

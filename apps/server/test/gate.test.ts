@@ -1,7 +1,10 @@
-import { test } from "node:test";
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { MemoryQueueStore } from "../src/store/memoryStore.js";
 import { checkGate, LATE_GRACE_MS } from "../src/publish/gate.js";
+
+// You approve before the slot, whatever day the tests run: the gate also looks at when you said yes.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-30T12:00:00Z") });
 
 // A -06:00 slot on purpose: comparing it to the clock as text, instead of as
 // a moment in time, gets the "too early" test wrong.
@@ -68,6 +71,14 @@ test("blocks an 'approved' item with no record of what was approved", async () =
 
 test("never auto-posts to a channel you post yourself", async () => {
   assert.deepEqual(await checkGate(await approvedItem("tiktok"), slot), blocked("handoff_channel"));
+});
+
+test("a late Retry gets its own window, counted from when you pressed it", async () => {
+  const item = await approvedItem();
+  const retriedAt = at(5 * 60 * 60_000); // five hours after the slot
+  item.approvedAt = retriedAt.toISOString();
+  assert.deepEqual(await checkGate(item, new Date(retriedAt.getTime() + LATE_GRACE_MS)), { ok: true });
+  assert.deepEqual(await checkGate(item, new Date(retriedAt.getTime() + LATE_GRACE_MS + 1)), blocked("missed_slot"));
 });
 
 test("blocks one millisecond before the slot", async () => {

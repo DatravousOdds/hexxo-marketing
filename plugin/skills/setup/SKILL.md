@@ -81,5 +81,5 @@ Go through these one at a time, confirming each before moving on. The README's *
 Tell the developer, in a few plain sentences:
 
 - On Sunday the server drafts the coming week's posts, and they appear on the dashboard to approve, edit or reject.
-- X and Threads posts are handed to them at posting time to publish themselves; the server never posts those.
+- X posts are handed to them at posting time to publish themselves. So are Threads posts, until they connect Threads from the dashboard and set `PUBLISH_LIVE` to `true` in Render; then approved ones go out by themselves.
 - To change the schedule or the voice later, edit `business.json` or the brief and redeploy.

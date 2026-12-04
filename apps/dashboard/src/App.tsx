@@ -7,7 +7,7 @@ import { Writers } from "./components/Writers";
 
 type Tab = "review" | "approved" | "all";
 const TABS: { id: Tab; label: string; match: (s: Status) => boolean }[] = [
-  { id: "review", label: "To review", match: (s) => s === "pending" },
+  { id: "review", label: "To review", match: (s) => s === "pending" || s === "failed" },
   { id: "approved", label: "Approved", match: (s) => s === "approved" || s === "handed_off" },
   { id: "all", label: "All", match: () => true },
 ];

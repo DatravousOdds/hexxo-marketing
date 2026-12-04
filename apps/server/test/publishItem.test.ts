@@ -4,7 +4,10 @@ import { fingerprintOf } from "@hexxo/shared";
 import { MemoryQueueStore } from "../src/store/memoryStore.js";
 import { publishItem, SEND_TIMEOUT_MS } from "../src/publish/publishItem.js";
 import { LATE_GRACE_MS } from "../src/publish/gate.js";
-import { SendRefused, type Sender } from "../src/publish/senders.js";
+import { PostByHand, SendRefused, type Sender } from "../src/publish/senders.js";
+
+// You approve before the slot, whatever day the tests run: the gate also looks at when you said yes.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-30T12:00:00Z") });
 
 const SLOT = "2026-12-01T09:00:00-06:00";
 const slot = new Date(SLOT);
@@ -41,6 +44,26 @@ test("a clear refusal marks it failed and saves the message", async () => {
   const done = await publishItem(store, id, slot, async () => { throw new SendRefused("Instagram said no"); });
   assert.equal(done?.status, "failed");
   assert.equal(done?.lastError, "Instagram said no");
+});
+
+test("a post the app can't make for you comes to you, with the reason", async () => {
+  const store = new MemoryQueueStore();
+  const { id } = await approvedIn(store);
+  const done = await publishItem(store, id, slot, async () => { throw new PostByHand("Threads isn't connected."); });
+  assert.equal(done?.status, "handed_off");
+  assert.equal(done?.lastError, "Threads isn't connected."); // nothing was sent, so no "not sure this went out"
+});
+
+test("Retry hours after the slot still posts it", async (t) => {
+  const store = new MemoryQueueStore();
+  const { id } = await approvedIn(store);
+  await publishItem(store, id, slot, async () => { throw new SendRefused("Threads is down"); });
+
+  const later = new Date(slot.getTime() + 5 * 60 * 60_000);
+  mock.timers.setTime(later.getTime());
+  t.after(() => mock.timers.setTime(Date.parse("2026-11-30T12:00:00Z")));
+  await store.transition(id, "approved", "owner"); // Retry
+  assert.equal((await publishItem(store, id, later, async () => ({ externalUrl: URL })))?.status, "posted");
 });
 
 test("an unclear error comes to you to check, never 'failed' with its Retry", async () => {

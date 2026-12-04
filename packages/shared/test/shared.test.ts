@@ -96,3 +96,8 @@ test("business.json is checked: typos and bad values are refused with a reason",
 test("you send emails yourself: an approved email is handed to you, never sent automatically", () => {
   assert.equal(deliveryOf("email", "email"), "handoff");
 });
+
+test("Threads posts go out by themselves; X posts are yours to post, because X charges for each one", () => {
+  assert.equal(deliveryOf("post", "threads"), "auto");
+  assert.equal(deliveryOf("post", "x"), "handoff");
+});
