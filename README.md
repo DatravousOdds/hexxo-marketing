@@ -47,7 +47,7 @@ Real posting stays off until you set `PUBLISH_LIVE` to `true` in Render (type `f
 
 ## Guides for your site
 
-Every Sunday the server also drafts one guide: a page that answers something people search for. Topics come from **Guide topics** in `socialBrief.md`, top to bottom, and then the writer picks its own. It's due Saturday at 10am, so you have all week to read it.
+Every Sunday the server also drafts one guide: a page that answers something people search for. Topics come from **Guide topics** in `socialBrief.md`, top to bottom, and then the writer picks its own. It's due Saturday at 10am, so you have all week to read it. Once you approve it, it goes live at that time (with `PUBLISH_LIVE` on): your store reads live guides from `/api/guides`, a public list of approved guides only.
 
 ## Use it for your own business
 
