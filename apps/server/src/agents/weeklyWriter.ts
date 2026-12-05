@@ -59,13 +59,13 @@ export function writerStatus({ supabase, claudeKey, storeSettings, resendKey, on
       ? { name: "Newsletter", on: true, detail: `Writes ${SEND_DAY}'s newsletter every ${WRITE_DAY}.` }
       : { name: "Newsletter", on: false, detail: add(!claudeKey && "ANTHROPIC_API_KEY", !storeSettings && "STORE_FIREBASE_PROJECT_ID", !storeSettings && "STORE_FIREBASE_API_KEY") },
     resendKey
-      ? { name: "Email pings", on: true, detail: "Emails you when new drafts are ready to review." }
+      ? { name: "Email pings", on: true, detail: "Emails you when drafts are ready, when a post needs you, and if one goes wrong." }
       : { name: "Email pings", on: false, detail: add("RESEND_API_KEY") },
   ];
 }
 
 /** For each job one check ran: null if it went fine, or why it failed, in words. Jobs that weren't due are left out. */
-export type Outcomes = Partial<Record<"Posts" | "Videos" | "Newsletter" | "Email pings", string | null>>;
+export type Outcomes = Partial<Record<"Posts" | "Videos" | "Newsletter", string | null>>;
 type Problem = NonNullable<WriterStatus["problem"]>;
 
 /** A failure in words for the dashboard: Claude's own reason when it gives one, never a stack trace. */
@@ -129,7 +129,7 @@ export async function writeDueDrafts(
     console.error("Newsletter: run failed, trying again in an hour", e);
     outcomes.Newsletter = problemText(e);
   }
-  if (ready.length > 0 && notify) outcomes["Email pings"] = await notify(`Ready to review: ${new Intl.ListFormat("en").format(ready)}`);
+  if (ready.length > 0 && notify) await notify(`Ready to review: ${new Intl.ListFormat("en").format(ready)}`);
   return outcomes;
 }
 

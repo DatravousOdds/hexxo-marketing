@@ -83,7 +83,7 @@ test("with everything set, everything is on and says what it does", () => {
     "Posts: on. Writes next week's posts every Sunday.",
     "Videos: on. Writes next week's 2 video scripts every Sunday.",
     "Newsletter: on. Writes Thursday's newsletter every Wednesday.",
-    "Email pings: on. Emails you when new drafts are ready to review.",
+    "Email pings: on. Emails you when drafts are ready, when a post needs you, and if one goes wrong.",
   ]);
 });
 
@@ -123,7 +123,7 @@ test("on Sunday it writes the posts and the video scripts, emails you once about
   t.mock.method(console, "log", () => {});
   const store = new MemoryQueueStore();
   const pings: string[] = [];
-  const notify = async (message: string) => { pings.push(message); return null; };
+  const notify = async (subject: string) => { pings.push(subject); };
 
   await writeDueDrafts(store, claude, null, notify, sundayNoon);
   await writeDueDrafts(store, claude, null, notify, new Date(sundayNoon.getTime() + 60 * 60_000));
@@ -140,7 +140,7 @@ test("on Wednesday it writes the newsletter from the store and emails you once",
   } }])));
   const store = new MemoryQueueStore();
   const pings: string[] = [];
-  const notify = async (message: string) => { pings.push(message); return null; };
+  const notify = async (subject: string) => { pings.push(subject); };
   const source = { projectId: "p", apiKey: "k", website: "https://hexxo.store" };
 
   await writeDueDrafts(store, claude, source, notify, wednesdayMorning);
@@ -164,18 +164,14 @@ test("a check reports each job it ran: why it failed, or null when it went fine"
   t.mock.method(console, "error", () => {});
   const down = { beta: { messages: { parse: async () => { throw new Error("Claude timed out"); } } } } as unknown as Anthropic;
   const pings: string[] = [];
-  const notify = async (message: string) => { pings.push(message); return null; };
+  const notify = async (subject: string) => { pings.push(subject); };
 
   // Sunday: posts and videos both fail, the newsletter isn't due, and there's nothing to email about.
   assert.deepEqual(await writeDueDrafts(new MemoryQueueStore(), down, null, notify, sundayNoon),
     { Posts: "Claude timed out", Videos: "Claude timed out" });
   assert.deepEqual(pings, []);
 
-  // A working Sunday whose email bounces: the writers are fine, the email isn't.
-  const bounce = async () => "Resend: HTTP 403: You can only send testing emails to your own email address";
-  assert.deepEqual(await writeDueDrafts(new MemoryQueueStore(), claude, null, bounce, sundayNoon), {
-    Posts: null, Videos: null, "Email pings": "Resend: HTTP 403: You can only send testing emails to your own email address",
-  });
+  assert.deepEqual(await writeDueDrafts(new MemoryQueueStore(), claude, null, notify, sundayNoon), { Posts: null, Videos: null });
 });
 
 test("a job's failure is kept until that job works again; jobs that didn't run are left alone", () => {

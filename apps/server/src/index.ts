@@ -37,6 +37,7 @@ const threadsRedirect = `${dashboardUrl}/api/threads/callback`;
 let store: QueueStore;
 let connections: ConnectionStore | null = null;
 let threads: ReturnType<typeof threadsLogin> | null = null;
+let email: ReturnType<typeof resendNotifier> | null = null;
 // Each writer's latest failure, for the dashboard. Empty when the writers aren't running.
 let lastProblems: () => ReadonlyMap<string, { at: string; message: string }> = () => new Map();
 // With Supabase, only the owner's sign-in may use the queue. In memory mode it's
@@ -56,11 +57,11 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
     void threads.renew();
     setInterval(threads.renew, RENEW_CHECK_MS);
   }
+  const { RESEND_API_KEY } = process.env;
+  if (RESEND_API_KEY) email = resendNotifier(RESEND_API_KEY, OWNER_EMAIL, dashboardUrl, APP_NAME);
   // Supabase only: in memory mode the drafts would vanish on restart but still cost money.
   if (process.env.ANTHROPIC_API_KEY) {
-    const { RESEND_API_KEY } = process.env;
-    const notify = RESEND_API_KEY ? resendNotifier(RESEND_API_KEY, OWNER_EMAIL, dashboardUrl, APP_NAME) : null;
-    lastProblems = startWeeklyWriter(store, storeSourceFromEnv(BUSINESS.website), notify);
+    lastProblems = startWeeklyWriter(store, storeSourceFromEnv(BUSINESS.website), email?.notify ?? null);
   }
 } else {
   const memory = new MemoryQueueStore();
@@ -76,7 +77,7 @@ const writers = writerStatus({
 for (const w of writers) console.log(`${w.name}: ${w.on ? "on" : "off"}. ${w.detail}`);
 // Real posting only with PUBLISH_LIVE=true, and only to networks with a real sender (Threads, once connected).
 // Every other real post comes to you. Only the sample posts are pretended: a real one must never say "posted" when it wasn't.
-startScheduler(store, connections ? realSender(LIVE ? { threads: threadsSender(connections) } : {}) : sendFake);
+startScheduler(store, connections ? realSender(LIVE ? { threads: threadsSender(connections) } : {}) : sendFake, email?.notify ?? null);
 console.log(!connections ? "Sample posts are only pretended" : LIVE ? "Real posting is ON" : "Real posting is off: approved posts come to you");
 
 app.use(express.json({ limit: "100kb" }));
@@ -92,7 +93,7 @@ app.use("/api/queue", ...login, queueRouter(store));
 app.get("/api/status", ...login, async (_req, res) => {
   const threadsSetup = { supabase: connections !== null, appSettings: threads !== null, live: LIVE, online, redirectUri: threadsRedirect, timeZone: BUSINESS.timezone };
   res.json([
-    ...writers.map((w) => ({ ...w, problem: lastProblems().get(w.name) ?? null })),
+    ...writers.map((w) => ({ ...w, problem: (w.name === "Email pings" ? email?.problem() : lastProblems().get(w.name)) ?? null })),
     await currentThreadsLine(threadsSetup, connections, threads?.problem() ?? null, new Date()),
   ]);
 });
