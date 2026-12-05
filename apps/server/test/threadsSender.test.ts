@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { QueueItem } from "@hexxo/shared";
 import { MemoryConnectionStore } from "../src/connections.js";
 import { PUBLISH_WAIT_MS, threadsSender } from "../src/publish/threads.js";
-import { SendRefused, realSender } from "../src/publish/senders.js";
+import { PostByHand, SendRefused, realSender } from "../src/publish/senders.js";
 import { MemoryQueueStore } from "../src/store/memoryStore.js";
 
 const NOW = Date.parse("2026-12-03T18:00:00Z");
@@ -53,14 +53,14 @@ test("an approved post is prepared, published after Meta's wait, and comes back 
   assert.deepEqual(t.calls[1]!.body, { creation_id: "container-1", access_token: "secret-token" });
 });
 
-test("not connected, access run out, or too long: a clear no before anything is sent", async () => {
+test("not connected, access run out, or too long: it comes to you before anything is sent", async () => {
   const t = threads();
   const send = (connections: MemoryConnectionStore) => threadsSender(connections, t.fetchFn, t.wait, () => NOW);
 
-  await assert.rejects(send(new MemoryConnectionStore())(await threadsPost(), signal), (e) => e instanceof SendRefused && /isn't connected/.test(e.message));
-  await assert.rejects(send(await connected("2026-12-01T00:00:00.000Z"))(await threadsPost(), signal), SendRefused);
+  await assert.rejects(send(new MemoryConnectionStore())(await threadsPost(), signal), (e) => e instanceof PostByHand && /isn't connected/.test(e.message));
+  await assert.rejects(send(await connected("2026-12-01T00:00:00.000Z"))(await threadsPost(), signal), PostByHand);
   await assert.rejects(send(await connected())(await threadsPost("x".repeat(480)), signal),
-    (e) => e instanceof SendRefused && /This post is \d+ characters with its hashtags and link; Threads allows 500/.test(e.message));
+    (e) => e instanceof PostByHand && /This post is \d+ characters with its hashtags and link; Threads allows 500/.test(e.message));
   assert.equal(t.calls.length, 0);
 });
 
@@ -86,9 +86,9 @@ test("once published, a failed link lookup still counts as posted", async () => 
   assert.deepEqual(sent, { externalUrl: "https://www.threads.com/" });
 });
 
-test("real posting goes to the network's own poster, and says no for a network that has none", async () => {
+test("real posting goes to the network's own poster, and posts for a network without one come to you, never pretend-posted", async () => {
   const item: QueueItem = await threadsPost();
   const send = realSender({ threads: async () => ({ externalUrl: "https://www.threads.com/@hexxo/post/abc" }) });
   assert.deepEqual(await send(item, signal), { externalUrl: "https://www.threads.com/@hexxo/post/abc" });
-  await assert.rejects(send({ ...item, channel: "instagram" }, signal), (e) => e instanceof SendRefused && /isn't built yet/.test(e.message));
+  await assert.rejects(send({ ...item, channel: "instagram" }, signal), (e) => e instanceof PostByHand && /isn't on/.test(e.message));
 });

@@ -33,8 +33,10 @@ export async function checkGate(item: QueueItem, now: Date): Promise<GateResult>
 
   if (deliveryOf(item.kind, item.channel) !== "auto") return { ok: false, reason: "handoff_channel" };
 
-  const lateBy = now.getTime() - Date.parse(item.scheduledFor);
-  if (lateBy < 0) return { ok: false, reason: "too_early" };
-  if (lateBy <= LATE_GRACE_MS) return { ok: true };
+  const slot = Date.parse(item.scheduledFor);
+  if (now.getTime() < slot) return { ok: false, reason: "too_early" };
+  // Lateness counts from your yes when that came after the slot, so pressing Retry hours later still posts.
+  const due = Math.max(slot, Date.parse(item.approvedAt ?? item.scheduledFor));
+  if (now.getTime() - due <= LATE_GRACE_MS) return { ok: true };
   return { ok: false, reason: "missed_slot" }; // Only a time inside the window passes. Every other case ends here.
 }

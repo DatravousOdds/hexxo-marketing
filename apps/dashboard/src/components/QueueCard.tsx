@@ -112,6 +112,9 @@ export function QueueCard({ item, onMove }: Props) {
           {item.status === "failed" ? "Couldn't post: " : ""}{item.lastError}
         </p>
       )}
+      {item.status === "posted" && item.externalUrl && (
+        <a href={item.externalUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm text-emerald-300 underline">View post</a>
+      )}
       {item.status === "rejected" && item.rejectReason && (
         <p className="mt-2 text-xs text-neutral-500">Rejected: {item.rejectReason}</p>
       )}

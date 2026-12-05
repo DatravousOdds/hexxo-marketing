@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { QueueItem } from "@hexxo/shared";
+import App from "../src/App";
 import { QueueCard } from "../src/components/QueueCard";
 
 afterEach(cleanup);
@@ -91,4 +92,18 @@ test("a video handed to you shows what to film and copies just the caption", asy
 test("a posted item has no buttons", () => {
   render(<QueueCard item={post({ status: "posted" })} onMove={vi.fn()} />);
   expect(screen.queryAllByRole("button")).toEqual([]);
+});
+
+test("a post that went out by itself links to the live post", () => {
+  render(<QueueCard item={post({ channel: "threads", status: "posted", externalUrl: "https://www.threads.com/@hexxo/post/abc" })} onMove={vi.fn()} />);
+  expect(screen.getByRole("link", { name: "View post" }).getAttribute("href")).toBe("https://www.threads.com/@hexxo/post/abc");
+});
+
+test("a failed post waits for you in To review, not just under All", async () => {
+  const failed = post({ channel: "threads", status: "failed", lastError: "Threads is down" });
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(String(url).includes("status") ? [] : [failed])));
+  render(<App />);
+  expect(await screen.findByText("Couldn't post: Threads is down")).toBeTruthy();
+  expect(button("Retry")).toBeTruthy();
+  vi.unstubAllGlobals();
 });

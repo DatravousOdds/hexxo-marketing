@@ -12,7 +12,7 @@ import { startWeeklyWriter, writerStatus } from "./agents/weeklyWriter.js";
 import { storeSourceFromEnv } from "./agents/storeListings.js";
 import { resendNotifier } from "./notify.js";
 import { SupabaseConnectionStore, type ConnectionStore } from "./connections.js";
-import { currentThreadsLine, threadsLogin } from "./threadsLogin.js";
+import { currentThreadsLine, RENEW_CHECK_MS, threadsLogin } from "./threadsLogin.js";
 import { LIVE, realSender, sendFake } from "./publish/senders.js";
 import { threadsSender } from "./publish/threads.js";
 
@@ -52,6 +52,9 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
   const { THREADS_APP_ID, THREADS_APP_SECRET } = process.env;
   if (THREADS_APP_ID && THREADS_APP_SECRET) {
     threads = threadsLogin({ appId: THREADS_APP_ID, appSecret: THREADS_APP_SECRET, redirectUri: threadsRedirect }, connections);
+    // Now and daily: a server that restarts often (every merge) still gets its check in.
+    void threads.renew();
+    setInterval(threads.renew, RENEW_CHECK_MS);
   }
   // Supabase only: in memory mode the drafts would vanish on restart but still cost money.
   if (process.env.ANTHROPIC_API_KEY) {
@@ -72,8 +75,9 @@ const writers = writerStatus({
 });
 for (const w of writers) console.log(`${w.name}: ${w.on ? "on" : "off"}. ${w.detail}`);
 // Real posting only with PUBLISH_LIVE=true, and only to networks with a real sender (Threads, once connected).
-startScheduler(store, LIVE ? realSender(connections ? { threads: threadsSender(connections) } : {}) : sendFake);
-console.log(LIVE ? "Real posting is ON" : "Real posting is off: posts are only pretended");
+// Every other real post comes to you. Only the sample posts are pretended: a real one must never say "posted" when it wasn't.
+startScheduler(store, connections ? realSender(LIVE ? { threads: threadsSender(connections) } : {}) : sendFake);
+console.log(!connections ? "Sample posts are only pretended" : LIVE ? "Real posting is ON" : "Real posting is off: approved posts come to you");
 
 app.use(express.json({ limit: "100kb" }));
 
@@ -86,7 +90,7 @@ app.get("/health", (_req, res) => {
 app.use("/api/queue", ...login, queueRouter(store));
 // Owner only: which settings are missing is nobody else's business.
 app.get("/api/status", ...login, async (_req, res) => {
-  const threadsSetup = { supabase: connections !== null, appSettings: threads !== null, online, redirectUri: threadsRedirect, timeZone: BUSINESS.timezone };
+  const threadsSetup = { supabase: connections !== null, appSettings: threads !== null, live: LIVE, online, redirectUri: threadsRedirect, timeZone: BUSINESS.timezone };
   res.json([
     ...writers.map((w) => ({ ...w, problem: lastProblems().get(w.name) ?? null })),
     await currentThreadsLine(threadsSetup, connections, threads?.problem() ?? null, new Date()),

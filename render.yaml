@@ -18,8 +18,10 @@ services:
         value: "24"
       - key: PORT
         value: "10000"
+      # "true" posts for real; anything else keeps it off. Set it in Render, not here: a value
+      # here would overwrite yours every time this file changes.
       - key: PUBLISH_LIVE
-        value: "false" # real posting stays off until you turn it on here
+        sync: false
       # Secrets: typed into Render, never committed.
       - key: SUPABASE_URL
         sync: false

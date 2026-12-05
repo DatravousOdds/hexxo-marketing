@@ -8,8 +8,15 @@ export type ThreadsApp = { appId: string; appSecret: string; redirectUri: string
 
 const THREADS_TIMEOUT_MS = 15_000;
 const STATE_TTL_MS = 10 * 60_000; // time to click Allow on Threads' page
+/** How often the server checks whether the access needs renewing. */
+export const RENEW_CHECK_MS = 24 * 60 * 60_000;
+// Renewing starts 60 days over. At a week old (Meta needs at least a day), that leaves 53 daily tries if one fails.
+const RENEW_WITH_LEFT_MS = 53 * 24 * 60 * 60_000;
 // Read your profile, and publish posts. Nothing else: no replies, no deleting, no insights.
 const SCOPES = "threads_basic,threads_content_publish";
+
+/** What Threads answers with when it gives or renews 60-day access. */
+type LongToken = { access_token: string; expires_in: number };
 
 /** Threads' error reason, never the request: its address and form carry the app secret and tokens. */
 async function failure(res: Response, step: string): Promise<Error> {
@@ -51,11 +58,41 @@ export function threadsLogin(
         await connect(query);
         problem = null;
       } catch (e) {
-        problem = { at: new Date(now()).toISOString(), message: e instanceof Error ? e.message : String(e) };
+        remember(e);
         throw e;
       }
     },
+
+    /** Renews access that's a week old, so it never runs out. Never throws: the dashboard says why, and tomorrow's check tries again. */
+    async renew(): Promise<void> {
+      try {
+        const current = await connections.get("threads");
+        const left = current ? Date.parse(current.expiresAt) - now() : 0;
+        if (current && left > 0 && left <= RENEW_WITH_LEFT_MS) { // Threads won't renew access that already ran out
+          const url = new URL("https://graph.threads.com/refresh_access_token");
+          url.search = new URLSearchParams({ grant_type: "th_refresh_token", access_token: current.accessToken }).toString();
+          const res = await fetchFn(url);
+          if (!res.ok) throw await failure(res, "renew the access");
+          await save(current.accountId, await res.json() as LongToken);
+        }
+        problem = null;
+      } catch (e) {
+        remember(e);
+        console.error(problem?.message);
+      }
+    },
   };
+
+  function remember(e: unknown) {
+    problem = { at: new Date(now()).toISOString(), message: e instanceof Error ? e.message : String(e) };
+  }
+
+  async function save(accountId: string, { access_token, expires_in }: LongToken): Promise<void> {
+    await connections.save({
+      channel: "threads", accountId, accessToken: access_token,
+      expiresAt: new Date(now() + expires_in * 1000).toISOString(),
+    });
+  }
 
   /** Checks the one-time state, turns the code into 60-day access, and saves it. */
   async function connect(query: Record<string, unknown>): Promise<void> {
@@ -81,16 +118,11 @@ export function threadsLogin(
     exchange.search = new URLSearchParams({ grant_type: "th_exchange_token", client_secret: app.appSecret, access_token: hourToken }).toString();
     const long = await fetchFn(exchange);
     if (!long.ok) throw await failure(long, "get lasting access");
-    const { access_token, expires_in } = (await long.json()) as { access_token: string; expires_in: number };
-
-    await connections.save({
-      channel: "threads", accountId: String(userId), accessToken: access_token,
-      expiresAt: new Date(now() + expires_in * 1000).toISOString(),
-    });
+    await save(String(userId), await long.json() as LongToken);
   }
 }
 
-type LineSetup = { supabase: boolean; appSettings: boolean; online: boolean; redirectUri: string; timeZone: string };
+type LineSetup = { supabase: boolean; appSettings: boolean; live: boolean; online: boolean; redirectUri: string; timeZone: string };
 
 /**
  * The Threads line, reading the saved connection. If it can't be read (say the Supabase
@@ -109,7 +141,7 @@ export async function currentThreadsLine(
   }
 }
 
-/** The Threads line on the dashboard: whether it's connected, and what to do if not. */
+/** The Threads line on the dashboard: whether it posts by itself, and what to do if not. */
 export function threadsLine(
   setup: LineSetup,
   connection: Connection | null, problem: WriterStatus["problem"], now: Date,
@@ -120,8 +152,11 @@ export function threadsLine(
     return { name, on: false, detail: `Add THREADS_APP_ID and THREADS_APP_SECRET ${setup.online ? "in Render > Environment" : "to apps/server/.env"} to turn it on.` };
   }
   const connect = { connectPath: "/threads/connect", problem };
-  if (!connection) return { name, on: false, detail: `Not connected. Your Meta app's redirect address must be ${setup.redirectUri}`, ...connect };
-  if (Date.parse(connection.expiresAt) <= now.getTime()) return { name, on: false, detail: "The access ran out. Connect again.", ...connect };
+  if (!connection) return { name, on: false, detail: `Not connected, so approved posts come to you. Your Meta app's redirect address must be ${setup.redirectUri}`, ...connect };
+  if (Date.parse(connection.expiresAt) <= now.getTime()) return { name, on: false, detail: "The access ran out, so approved posts come to you. Connect again.", ...connect };
   const until = new Date(connection.expiresAt).toLocaleDateString("en-US", { timeZone: setup.timeZone, month: "short", day: "numeric" });
-  return { name, on: true, detail: `Connected until ${until}.`, ...connect };
+  if (!setup.live) {
+    return { name, on: false, detail: `Connected, but real posting is off, so approved posts come to you. Set PUBLISH_LIVE to true in ${setup.online ? "Render > Environment" : "apps/server/.env"}.`, ...connect };
+  }
+  return { name, on: true, detail: `Posts what you approve by itself. Connected until ${until}, and renews itself.`, ...connect };
 }
