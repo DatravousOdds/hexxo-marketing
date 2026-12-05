@@ -4,6 +4,7 @@ import { z } from "zod";
 import { BUSINESS, CAPTION_LIMITS, type Content, type QueueItem } from "@hexxo/shared";
 import { TransitionError, type QueueStore, type TransitionDetails } from "../store/queueStore.js";
 import { redraftOf } from "../store/itemRules.js";
+import { GuideSchema, guideContent, guideRules } from "./guides.js";
 import { introOf, withIntro } from "./newsletter.js";
 import { BRIEF, linkRoom } from "./social.js";
 import { problemText } from "./weeklyWriter.js";
@@ -71,6 +72,11 @@ async function rewrite(client: Anthropic, item: QueueItem): Promise<{ content: C
     ], { hook, shots, onScreenText, caption, hashtags });
     return { content: { ...content, ...words, hashtags: withHash(words.hashtags) }, cantDo };
   }
+  if (content.kind === "page") {
+    const { title, metaDescription, html } = content;
+    const { cantDo, ...words } = await ask(GuideSchema.extend({ cantDo: z.string() }), "website guide", guideRules(BUSINESS.name), { title, metaDescription, html });
+    return { content: guideContent(content.path, words), cantDo }; // same address, whatever the new title
+  }
   const intro = content.kind === "email" ? introOf(content) : null;
   if (content.kind === "email" && intro !== null) {
     const { subject, preheader } = content;
@@ -90,7 +96,7 @@ async function attempt(client: Anthropic | null, item: QueueItem): Promise<Trans
     const { content, cantDo } = await rewrite(client, item);
     return { redraft: await redraftOf(item, content), note: cantDo.trim() && `From the writer: ${cantDo.trim()}` };
   } catch (e) {
-    const reason = e instanceof z.ZodError ? z.prettifyError(e) : problemText(e);
+    const reason = problemText(e);
     console.error(`Edit: couldn't rewrite ${item.id}: ${reason}`);
     return { note: `Couldn't rewrite it, so this is the same version (${reason.replace(/\.$/, "")}). Press Edit to try again, or approve it as it is.` };
   }

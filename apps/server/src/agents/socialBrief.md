@@ -26,3 +26,11 @@ Casual and honest, like a sneakerhead talking to other sneakerheads. Plain words
 - Building in public: what it's like starting a sneaker marketplace in DFW, told through everyday moments rather than milestones or numbers.
 - "Is this legit?": questions that get people to share their pairs and comment.
 - Browse prompts: an invitation to see what's listed on hexxo.store.
+
+## Guide topics
+
+For the site's guides only, not for posts. In this order:
+
+- Where to sell sneakers in Dallas–Fort Worth
+- How to check if sneakers are real before you buy
+- What photos to take when you sell a pair

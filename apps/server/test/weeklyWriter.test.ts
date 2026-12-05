@@ -82,6 +82,7 @@ test("with everything set, everything is on and says what it does", () => {
   assert.deepEqual(shown(setUp), [
     "Posts: on. Writes next week's posts every Sunday.",
     "Videos: on. Writes next week's 2 video scripts every Sunday.",
+    "Guides: on. Writes one guide for your site every Sunday.",
     "Newsletter: on. Writes Thursday's newsletter every Wednesday.",
     "Email pings: on. Emails you when drafts are ready, when a post needs you, and if one goes wrong.",
   ]);
@@ -96,6 +97,7 @@ test("on your machine without any keys, everything is off and names every missin
   assert.deepEqual(shown({ ...setUp, claudeKey: false, storeSettings: false, resendKey: false, online: false }), [
     "Posts: off. Add ANTHROPIC_API_KEY to apps/server/.env to turn it on.",
     "Videos: off. Add ANTHROPIC_API_KEY to apps/server/.env to turn it on.",
+    "Guides: off. Add ANTHROPIC_API_KEY to apps/server/.env to turn it on.",
     "Newsletter: off. Add ANTHROPIC_API_KEY, STORE_FIREBASE_PROJECT_ID, and STORE_FIREBASE_API_KEY to apps/server/.env to turn it on.",
     "Email pings: off. Add RESEND_API_KEY to apps/server/.env to turn it on.",
   ]);
@@ -113,13 +115,14 @@ const claude = {
     stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 },
     parsed_output: {
       posts: Array.from({ length: 10 }, (_, i) => ({ slot: i + 1, caption: `Post ${i + 1}`, hashtags: [] })),
+      slug: "sell-sneakers", title: "Sell sneakers", metaDescription: "How to sell.", sections: [],
       subject: "New this week", preheader: "Fresh pairs", intro: "Here's what landed.",
       scripts: [1, 2].map((slot) => ({ slot, hook: "Hook", shots: ["Tag"], onScreenText: [], caption: "Video", hashtags: [] })),
     },
   }) } },
 } as unknown as Anthropic;
 
-test("on Sunday it writes the posts and the video scripts, emails you once about both, and not again next hour", async (t) => {
+test("on Sunday it writes the posts, the video scripts and a guide, emails you once about all of them, and not again next hour", async (t) => {
   t.mock.method(console, "log", () => {});
   const store = new MemoryQueueStore();
   const pings: string[] = [];
@@ -128,7 +131,7 @@ test("on Sunday it writes the posts and the video scripts, emails you once about
   await writeDueDrafts(store, claude, null, notify, sundayNoon);
   await writeDueDrafts(store, claude, null, notify, new Date(sundayNoon.getTime() + 60 * 60_000));
 
-  assert.deepEqual(pings, ["Ready to review: next week's posts and next week's video scripts"]);
+  assert.deepEqual(pings, ["Ready to review: next week's posts, next week's video scripts, and a guide for your site"]);
 });
 
 test("on Wednesday it writes the newsletter from the store and emails you once", async (t) => {
@@ -166,12 +169,12 @@ test("a check reports each job it ran: why it failed, or null when it went fine"
   const pings: string[] = [];
   const notify = async (subject: string) => { pings.push(subject); };
 
-  // Sunday: posts and videos both fail, the newsletter isn't due, and there's nothing to email about.
+  // Sunday: posts, videos and the guide all fail, the newsletter isn't due, and there's nothing to email about.
   assert.deepEqual(await writeDueDrafts(new MemoryQueueStore(), down, null, notify, sundayNoon),
-    { Posts: "Claude timed out", Videos: "Claude timed out" });
+    { Posts: "Claude timed out", Videos: "Claude timed out", Guides: "Claude timed out" });
   assert.deepEqual(pings, []);
 
-  assert.deepEqual(await writeDueDrafts(new MemoryQueueStore(), claude, null, notify, sundayNoon), { Posts: null, Videos: null });
+  assert.deepEqual(await writeDueDrafts(new MemoryQueueStore(), claude, null, notify, sundayNoon), { Posts: null, Videos: null, Guides: null });
 });
 
 test("a job's failure is kept until that job works again; jobs that didn't run are left alone", () => {

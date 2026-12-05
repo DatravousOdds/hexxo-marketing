@@ -1,4 +1,4 @@
-import type { Actor, Content, QueueItem, Status } from "@hexxo/shared";
+import type { Actor, Content, Kind, QueueItem, Status } from "@hexxo/shared";
 
 export type AuditEntry = {
   itemId: string;
@@ -39,7 +39,7 @@ export interface QueueStore {
   /** Validates an agent's draft and saves it as pending. */
   addDraft(input: unknown): Promise<QueueItem>;
   /** `dueBy` keeps only items whose slot is at or before that moment. */
-  list(filter?: { weekOf?: string; status?: Status; dueBy?: Date }): Promise<QueueItem[]>;
+  list(filter?: { weekOf?: string; status?: Status; kind?: Kind; dueBy?: Date }): Promise<QueueItem[]>;
   get(id: string): Promise<QueueItem | null>;
   /** Moves an item to a new status if TRANSITIONS allows it for this actor. */
   transition(id: string, to: Status, by: Actor, details?: TransitionDetails): Promise<QueueItem>;
