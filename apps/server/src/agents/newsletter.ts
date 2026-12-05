@@ -42,6 +42,23 @@ const details = (l: Listing) => [
 // Product names are typed by sellers, so everything going into the HTML is escaped: a name can't add a link or a script.
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+const introHtml = (intro: string) => intro.trim().split(/\n\s*\n/).map((p) => `<p>${escape(p)}</p>`);
+
+// Every newsletter has this section first, so it marks where the words end and the store's products begin.
+const FIRST_SECTION = "Just dropped";
+const textProducts = (text: string) => text.indexOf(`\n\n${FIRST_SECTION.toUpperCase()}\n\n`);
+
+/** The newsletter's opening words, without the product list. Null for an email that isn't a newsletter. */
+export const introOf = ({ text, html }: { text: string; html: string }): string | null =>
+  textProducts(text) > 0 && html.includes("<h2>") ? text.slice(0, textProducts(text)) : null;
+
+/** The same newsletter with new opening words. The products stay exactly as the store gave them. */
+export const withIntro = <T extends { text: string; html: string }>(email: T, intro: string): T => ({
+  ...email,
+  text: intro.trim() + email.text.slice(textProducts(email.text)),
+  html: [...introHtml(intro), email.html.slice(email.html.indexOf("<h2>"))].join("\n"),
+});
+
 /** The email in both forms. The plain one is what the dashboard's Copy email button gives you. */
 function render(intro: string, sections: Array<[string, Listing[]]>, link: (url: string) => string, website: string) {
   const shopAll = link(website);
@@ -55,7 +72,7 @@ function render(intro: string, sections: Array<[string, Listing[]]>, link: (url:
   ].join("\n\n");
 
   const html = [
-    ...intro.trim().split(/\n\s*\n/).map((p) => `<p>${escape(p)}</p>`),
+    ...introHtml(intro),
     ...shown.flatMap(([heading, items]) => [
       `<h2>${escape(heading)}</h2>`,
       ...items.map((l) => {
@@ -121,7 +138,7 @@ export async function draftNewsletter(
   }
   const { subject, preheader, intro } = response.parsed_output;
   const link = (url: string) => trackedLink(url, "newsletter", weekOf, "email");
-  const body = render(intro, [["Just dropped", justDropped], ["Below retail", belowRetail]], link, business.website);
+  const body = render(intro, [[FIRST_SECTION, justDropped], ["Below retail", belowRetail]], link, business.website);
 
   const item = await store.addDraft({
     weekOf, agent: "email", channel: "email", scheduledFor: localTime(sendDate, SEND_TIME, business.timezone),

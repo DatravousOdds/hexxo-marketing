@@ -34,7 +34,7 @@ export const toItem = (r: ItemRow): QueueItem => ({
   createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
-/** The columns a move can change. Content and media never change here, so they aren't re-sent. */
+/** The columns any move can change. Only a redraft changes the content, so other moves don't re-send it. */
 const moveColumns = (i: QueueItem) => ({
   status: i.status, approved_fingerprint: i.approvedFingerprint, approved_at: i.approvedAt,
   edit_note: i.editNote, reject_reason: i.rejectReason, external_url: i.externalUrl,
@@ -93,7 +93,11 @@ export class SupabaseQueueStore implements QueueStore {
     // for the sender's claim, still the version it checked). One statement,
     // so the trigger's rule check and history row happen with it or not at all.
     let update = this.db.from("queue_items")
-      .update({ ...moveColumns(next), status_by: by, status_note: details.note?.trim() || null })
+      .update({
+        ...moveColumns(next),
+        ...(details.redraft && { content: next.content, fingerprint: next.fingerprint, revision: next.revision }),
+        status_by: by, status_note: details.note?.trim() || null,
+      })
       .eq("id", id)
       .eq("status", item.status);
     if (details.ifApprovedFingerprint !== undefined) {

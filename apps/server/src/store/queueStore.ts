@@ -1,4 +1,4 @@
-import type { Actor, QueueItem, Status } from "@hexxo/shared";
+import type { Actor, Content, QueueItem, Status } from "@hexxo/shared";
 
 export type AuditEntry = {
   itemId: string;
@@ -23,8 +23,12 @@ export class TransitionError extends Error {
  * error message, depending on the move. `externalUrl` is the live post's link.
  * `ifApprovedFingerprint` refuses the move unless that version is still the
  * approved one, so the sender only claims the exact version it checked.
+ * `redraft` is the agent's new version, coming back for your approval.
  */
-export type TransitionDetails = { note?: string; externalUrl?: string; ifApprovedFingerprint?: string | null };
+export type TransitionDetails = {
+  note?: string; externalUrl?: string; ifApprovedFingerprint?: string | null;
+  redraft?: { content: Content; fingerprint: string };
+};
 
 /**
  * Where queue items live. Routes only talk to this interface, so swapping the

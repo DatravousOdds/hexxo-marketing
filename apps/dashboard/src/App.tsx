@@ -7,7 +7,7 @@ import { Writers } from "./components/Writers";
 
 type Tab = "review" | "approved" | "all";
 const TABS: { id: Tab; label: string; match: (s: Status) => boolean }[] = [
-  { id: "review", label: "To review", match: (s) => s === "pending" || s === "failed" },
+  { id: "review", label: "To review", match: (s) => s === "pending" || s === "failed" || s === "revising" },
   { id: "approved", label: "Approved", match: (s) => s === "approved" || s === "handed_off" },
   { id: "all", label: "All", match: () => true },
 ];
@@ -24,6 +24,14 @@ export default function App() {
   }, []);
 
   useEffect(load, [load]);
+
+  // While the writer redoes a post, look for the new version, so it shows up without a refresh.
+  const rewriting = items?.some((i) => i.status === "revising") ?? false;
+  useEffect(() => {
+    if (!rewriting) return;
+    const timer = setInterval(load, 10_000);
+    return () => clearInterval(timer);
+  }, [rewriting, load]);
 
   const [writers, setWriters] = useState<WriterStatus[] | null>(null);
   // If this fails, the queue fails the same way and its message already says why.
