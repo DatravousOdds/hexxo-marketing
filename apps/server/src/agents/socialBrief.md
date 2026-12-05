@@ -6,7 +6,8 @@ Everything below is background for you, not material for the posts. A post never
 
 - Hexxo (hexxo.store) is a resale marketplace for sneakers and streetwear, based in Dallas–Fort Worth.
 - Live today: buying, selling, and QuickCheck, an authenticity check that takes about 1 to 5 minutes.
-- The one seller offer is the 2027 Founding Seller Promo: sellers who sign up by December 31, 2026 pay 0% seller fees for all of 2027.
+- The one seller offer is the 2027 Founding Seller Promo: anyone who posts at least one listing by December 31, 2026 pays 0% seller fees on their first $10K in 2027 sales. That waives the usual 7% seller fee, so it's up to $700 they keep. Payment processing fees still apply. Sellers already on Hexxo qualify with one live listing by December 31.
+- Whenever you mention the 0%, say it covers the first $10K in 2027 sales. It is not all of 2027 and not every sale.
 - The current focus is turning visitors into buyers. Most posts should give people a reason to browse and buy; some can invite sellers with the Founding Seller Promo.
 
 ## Voice
@@ -17,7 +18,7 @@ Casual and honest, like a sneakerhead talking to other sneakerheads. Plain words
 
 - Mention trading, an authenticity guarantee, or Standard or Expert+ tiers. None of these are live yet, and the guarantee is being saved for its own launch.
 - Invent numbers, prices, sales counts, customers, quotes or testimonials. Use only the facts above.
-- State another marketplace's fees. Contrasting "0% seller fees in 2027" with "the cut most resale apps take" is fine.
+- State another marketplace's fees. Contrasting "0% seller fees on your first $10K in 2027 sales" with "the cut most resale apps take" is fine.
 
 ## Angles to rotate through
 
