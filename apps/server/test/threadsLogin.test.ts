@@ -46,6 +46,7 @@ test("after you allow it, the code becomes 60-day access, saved for Threads", as
     client_id: "app-1", client_secret: "app-secret", grant_type: "authorization_code", redirect_uri: app.redirectUri, code: "code-from-threads",
   });
   assert.deepEqual(Object.fromEntries(calls[1]!.url.searchParams), { grant_type: "th_exchange_token", client_secret: "app-secret", access_token: "hour-token" });
+  assert.deepEqual(Object.fromEntries(calls[2]!.url.searchParams), { fields: "id", access_token: "60-day-token" });
   assert.deepEqual(await connections.get("threads"), {
     channel: "threads", accountId: "1789", accessToken: "60-day-token", expiresAt: "2027-01-31T15:00:00.000Z",
   });
@@ -77,7 +78,7 @@ test("a reply that isn't from a Connect you clicked, or is reused or too old, is
   const late = stateOf(login.start());
   now += 11 * 60_000;
   await assert.rejects(login.finish({ code: "c", state: late }), /old or wasn't started here/);
-  assert.equal(calls.length, 2); // only the one good connect reached Threads
+  assert.equal(calls.length, 3); // only the one good connect reached Threads
 });
 
 test("if you don't allow it, nothing is saved and the dashboard can say why; it clears once you connect", async () => {
