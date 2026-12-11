@@ -16,7 +16,7 @@ const URL = "https://www.instagram.com/p/abc123/";
 async function approvedIn(store: MemoryQueueStore) {
   const item = await store.addDraft({
     weekOf: "2026-11-29", agent: "social", channel: "instagram", scheduledFor: SLOT,
-    content: { kind: "post", caption: "Founding Sellers pay 0% fees in 2027" },
+    content: { kind: "post", caption: "Founding Sellers pay 0% fees in 2027", picture: { layout: "statement", theme: "red", headline: "0% fees in 2027" } },
   });
   return store.transition(item.id, "approved", "owner");
 }

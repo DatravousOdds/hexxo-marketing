@@ -2,6 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from "express"
 import { z } from "zod";
 import { StatusSchema } from "@hexxo/shared";
 import { TransitionError, type QueueStore } from "../store/queueStore.js";
+import { makePicture } from "../picture.js";
 
 const ListQuery = z.object({
   weekOf: z.iso.date().optional(),
@@ -40,6 +41,15 @@ export function queueRouter(store: QueueStore): Router {
       const item = await store.get(req.params.id);
       if (!item) return res.status(404).json({ error: "Item not found" });
       res.json({ item, audit: await store.audit(item.id) });
+    } catch (e) { next(e); }
+  });
+
+  // Drawn from the post's words each time (about 25 ms) rather than stored, so it always matches what you approve.
+  router.get("/:id/picture", async (req, res, next) => {
+    try {
+      const item = await store.get(req.params.id);
+      if (item?.content.kind !== "post" || !item.content.picture) return res.status(404).json({ error: "This post has no picture" });
+      res.type("jpeg").set("Cache-Control", "no-store").send(await makePicture(item.content.picture));
     } catch (e) { next(e); }
   });
 

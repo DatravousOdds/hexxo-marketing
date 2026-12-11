@@ -122,3 +122,24 @@ test("a post being redone stays in To review, and the new version shows up by it
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+test("an Instagram post shows its picture, with your sign-in sent, and a download; an X post shows none", async () => {
+  const fetch = vi.fn(async (_url: string) => new Response(new Blob(["jpeg"], { type: "image/jpeg" })));
+  vi.stubGlobal("fetch", fetch);
+  // The test browser has no createObjectURL, so stand one in.
+  vi.stubGlobal("URL", class extends URL { static createObjectURL = () => "blob:picture"; static revokeObjectURL = () => {}; });
+  const picture = { layout: "statement" as const, theme: "red" as const, headline: "0% fees in 2027", points: [] };
+  render(<QueueCard item={post({ channel: "instagram", content: { kind: "post", caption: "c", hashtags: [], picture } })} onMove={async () => {}} />);
+
+  const img = (await screen.findByRole("img")) as HTMLImageElement;
+  expect(img.src).toBe("blob:picture");
+  expect(img.alt).toBe("0% fees in 2027");
+  expect(String(fetch.mock.calls[0]?.[0])).toBe(`/api/queue/${post().id}/picture`);
+  const download = screen.getByRole("link", { name: "Download picture" }) as HTMLAnchorElement;
+  expect(download.getAttribute("download")).toBe("instagram-2026-11-30.jpg");
+
+  cleanup();
+  render(<QueueCard item={post()} onMove={async () => {}} />);
+  expect(screen.queryByRole("img")).toBeNull();
+  vi.unstubAllGlobals();
+});

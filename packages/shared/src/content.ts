@@ -6,11 +6,31 @@ import { z } from "zod";
 
 const nonEmpty = z.string().trim().min(1);
 
+/** The picture's design choices. The server draws it from these (apps/server/src/picture.ts). */
+export const LAYOUTS = ["statement", "centered", "tip"] as const;
+export const THEMES = ["red", "black", "white"] as const;
+
+// The fonts can't draw emoji, so one would show as an empty box.
+const pictureWords = (max: number) =>
+  z.string().trim().min(1).max(max).refine((s) => !/\p{Extended_Pictographic}/u.test(s), "No emoji: the picture can't show them");
+
+/** The words on a post's picture, and its look. The limits keep every word inside the picture. */
+export const PictureSchema = z.object({
+  layout: z.enum(LAYOUTS),
+  theme: z.enum(THEMES),
+  headline: pictureWords(60),
+  subline: pictureWords(110).optional(),
+  label: pictureWords(24).optional(),                   // small tag above, like "SELLER TIP"
+  points: z.array(pictureWords(60)).max(3).default([]), // the tip layout's list
+}).refine((p) => p.layout !== "tip" || p.points.length > 0, { message: "A tip needs at least one point", path: ["points"] });
+export type Picture = z.input<typeof PictureSchema>;
+
 export const PostContentSchema = z.object({
   kind: z.literal("post"),
   caption: nonEmpty,
   hashtags: z.array(z.string().regex(/^#?\w+$/)).max(30).default([]),
   link: z.url().optional(), // carries UTM params so the scorecard can attribute buyers
+  picture: PictureSchema.optional(), // drawn by the server; part of the content, so approving covers it
 });
 
 export const ClipContentSchema = z.object({
