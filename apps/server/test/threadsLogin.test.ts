@@ -10,13 +10,15 @@ const NOW = Date.parse("2026-12-02T15:00:00Z");
 function threadsApi(replies: Record<string, { status?: number; body: unknown }> = {
   "/oauth/access_token": { body: { access_token: "hour-token", user_id: 1789 } },
   "/access_token": { body: { access_token: "60-day-token", token_type: "bearer", expires_in: 5_184_000 } },
+  "/v1.0/me": { body: { id: "1789" } },
 }) {
   const calls: Array<{ url: URL; init?: RequestInit }> = [];
   const fetchFn = (async (input: string | URL, init?: RequestInit) => {
     const url = new URL(input);
     calls.push({ url, init });
     const reply = replies[url.pathname] ?? { status: 404, body: {} };
-    return new Response(JSON.stringify(reply.body), { status: reply.status ?? 200 });
+    // A string body is sent as-is: raw JSON can hold numbers too long for JavaScript.
+    return new Response(typeof reply.body === "string" ? reply.body : JSON.stringify(reply.body), { status: reply.status ?? 200 });
   }) as typeof fetch;
   return { fetchFn, calls };
 }
@@ -44,10 +46,23 @@ test("after you allow it, the code becomes 60-day access, saved for Threads", as
     client_id: "app-1", client_secret: "app-secret", grant_type: "authorization_code", redirect_uri: app.redirectUri, code: "code-from-threads",
   });
   assert.deepEqual(Object.fromEntries(calls[1]!.url.searchParams), { grant_type: "th_exchange_token", client_secret: "app-secret", access_token: "hour-token" });
+  assert.deepEqual(Object.fromEntries(calls[2]!.url.searchParams), { fields: "id", access_token: "60-day-token" });
   assert.deepEqual(await connections.get("threads"), {
     channel: "threads", accountId: "1789", accessToken: "60-day-token", expiresAt: "2027-01-31T15:00:00.000Z",
   });
   assert.equal(login.problem(), null);
+});
+
+test("a 17-digit account ID is saved exactly, not rounded", async () => {
+  const connections = new MemoryConnectionStore();
+  const { fetchFn } = threadsApi({
+    "/oauth/access_token": { body: '{"access_token":"hour-token","user_id":28884315424598497}' },
+    "/access_token": { body: { access_token: "60-day-token", token_type: "bearer", expires_in: 5_184_000 } },
+    "/v1.0/me": { body: '{"id":"28884315424598497"}' },
+  });
+  const login = threadsLogin(app, connections, fetchFn, () => NOW);
+  await login.finish({ code: "c", state: stateOf(login.start()) });
+  assert.equal((await connections.get("threads"))?.accountId, "28884315424598497");
 });
 
 test("a reply that isn't from a Connect you clicked, or is reused or too old, is refused without asking Threads", async () => {
@@ -63,7 +78,7 @@ test("a reply that isn't from a Connect you clicked, or is reused or too old, is
   const late = stateOf(login.start());
   now += 11 * 60_000;
   await assert.rejects(login.finish({ code: "c", state: late }), /old or wasn't started here/);
-  assert.equal(calls.length, 2); // only the one good connect reached Threads
+  assert.equal(calls.length, 3); // only the one good connect reached Threads
 });
 
 test("if you don't allow it, nothing is saved and the dashboard can say why; it clears once you connect", async () => {

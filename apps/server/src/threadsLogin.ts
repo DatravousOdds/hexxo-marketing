@@ -111,14 +111,22 @@ export function threadsLogin(
       }),
     });
     if (!short.ok) throw await failure(short, "finish connecting");
-    const { access_token: hourToken, user_id: userId } = (await short.json()) as { access_token: string; user_id: string | number };
+    const { access_token: hourToken } = (await short.json()) as { access_token: string };
 
     // ...which is swapped for one that lasts 60 days.
     const exchange = new URL("https://graph.threads.com/access_token");
     exchange.search = new URLSearchParams({ grant_type: "th_exchange_token", client_secret: app.appSecret, access_token: hourToken }).toString();
     const long = await fetchFn(exchange);
     if (!long.ok) throw await failure(long, "get lasting access");
-    await save(String(userId), await long.json() as LongToken);
+    const lasting = await long.json() as LongToken;
+
+    // The account ID comes from your profile, as text. The code step's user_id is a number, and JavaScript rounds 17-digit numbers.
+    const me = new URL("https://graph.threads.com/v1.0/me");
+    me.search = new URLSearchParams({ fields: "id", access_token: lasting.access_token }).toString();
+    const profile = await fetchFn(me);
+    if (!profile.ok) throw await failure(profile, "read your account");
+    const { id } = (await profile.json()) as { id: string };
+    await save(id, lasting);
   }
 }
 
