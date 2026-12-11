@@ -101,3 +101,7 @@ test("Threads posts go out by themselves; X posts are yours to post, because X c
   assert.equal(deliveryOf("post", "threads"), "auto");
   assert.equal(deliveryOf("post", "x"), "handoff");
 });
+
+test("approved guides go on the site by themselves", () => {
+  assert.equal(deliveryOf("page", "site"), "auto");
+});

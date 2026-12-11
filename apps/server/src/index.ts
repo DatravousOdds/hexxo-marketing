@@ -16,6 +16,8 @@ import { SupabaseConnectionStore, type ConnectionStore } from "./connections.js"
 import { currentThreadsLine, RENEW_CHECK_MS, threadsLogin } from "./threadsLogin.js";
 import { LIVE, realSender, sendFake } from "./publish/senders.js";
 import { threadsSender } from "./publish/threads.js";
+import { siteSender } from "./publish/site.js";
+import { liveGuides } from "./routes/guides.js";
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 4000);
@@ -78,9 +80,9 @@ const writers = writerStatus({
   storeSettings: storeSourceFromEnv(BUSINESS.website) !== null, resendKey: Boolean(process.env.RESEND_API_KEY), online,
 });
 for (const w of writers) console.log(`${w.name}: ${w.on ? "on" : "off"}. ${w.detail}`);
-// Real posting only with PUBLISH_LIVE=true, and only to networks with a real sender (Threads, once connected).
+// Real posting only with PUBLISH_LIVE=true, and only to networks with a real sender (Threads once connected, and guides).
 // Every other real post comes to you. Only the sample posts are pretended: a real one must never say "posted" when it wasn't.
-startScheduler(store, connections ? realSender(LIVE ? { threads: threadsSender(connections) } : {}) : sendFake, email?.notify ?? null);
+startScheduler(store, connections ? realSender(LIVE ? { threads: threadsSender(connections), site: siteSender(BUSINESS.website) } : {}) : sendFake, email?.notify ?? null);
 console.log(!connections ? "Sample posts are only pretended" : LIVE ? "Real posting is ON" : "Real posting is off: approved posts come to you");
 
 app.use(express.json({ limit: "100kb" }));
@@ -92,6 +94,11 @@ app.get("/health", (_req, res) => {
 
 // The same /api path the dashboard calls, whether through Vite's dev proxy or in production.
 app.use("/api/queue", ...login, queueRouter(store));
+// Public, no sign-in: your store reads this to show guides. Only guides that are live, so nothing
+// you haven't approved, and only what the guide page itself shows.
+app.get("/api/guides", async (_req, res) => {
+  res.set("Cache-Control", "public, max-age=300").json(await liveGuides(store));
+});
 // Owner only: which settings are missing is nobody else's business.
 app.get("/api/status", ...login, async (_req, res) => {
   const threadsSetup = { supabase: connections !== null, appSettings: threads !== null, live: LIVE, online, redirectUri: threadsRedirect, timeZone: BUSINESS.timezone };

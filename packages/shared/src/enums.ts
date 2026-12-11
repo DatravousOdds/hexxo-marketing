@@ -43,7 +43,7 @@ const CHANNEL_DELIVERY: Record<Channel, "auto" | "handoff"> = {
   gmail: "auto",
   tiktok: "handoff", // API posts stay private until TikTok's app audit passes
   reddit: "handoff", // always posted by you, inside each subreddit's rules
-  site: "handoff",   // SEO pages: you drop the HTML into the site
+  site: "auto",      // guides: approved ones go live on the store, which reads them from /api/guides
 };
 
 /**

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { MemoryQueueStore } from "../src/store/memoryStore.js";
 import { remindToApprove, REMIND_MS } from "../src/publish/reminders.js";
 import { startScheduler, tick, TICK_MS } from "../src/publish/scheduler.js";
-import { SendRefused, type Sender } from "../src/publish/senders.js";
+import { SendRefused, realSender, type Sender } from "../src/publish/senders.js";
 
 const NOON = "2026-12-08T12:00:00-06:00"; // Fort Worth
 const noon = new Date(NOON);
@@ -53,14 +53,14 @@ test("at its time, a post you make yourself emails you; one that goes out by its
   assert.match(emails[0]!.details!, /press Mark posted/);
 });
 
-test("a guide is named by its title", async () => {
+test("a guide is named by its title (here real posting is off, so it comes to you)", async () => {
   const store = new MemoryQueueStore();
   const { id } = await store.addDraft({ weekOf: "2026-12-06", agent: "seo_geo", channel: "site", scheduledFor: NOON,
     content: { kind: "page", path: "/guides/sell", title: "Where to sell sneakers", metaDescription: "x", html: "<p>x</p>" } });
   await store.transition(id, "approved", "owner");
   const { emails, notify } = inbox();
-  await tick(store, () => noon, ok, notify);
-  assert.equal(emails[0]!.subject, "Your turn: Guide “Where to sell sneakers”");
+  await tick(store, () => noon, realSender({}), notify);
+  assert.equal(emails[0]!.subject, "Needs a look: Guide “Where to sell sneakers”");
 });
 
 test("a post that goes wrong emails you the reason", async () => {
