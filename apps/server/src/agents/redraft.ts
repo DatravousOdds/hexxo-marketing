@@ -6,7 +6,7 @@ import { TransitionError, type QueueStore, type TransitionDetails } from "../sto
 import { redraftOf } from "../store/itemRules.js";
 import { GuideSchema, guideContent, guideRules } from "./guides.js";
 import { introOf, withIntro } from "./newsletter.js";
-import { BRIEF, linkRoom } from "./social.js";
+import { BRIEF, PICTURE_RULES, PictureOutSchema, linkRoom, toPicture } from "./social.js";
 import { problemText } from "./weeklyWriter.js";
 
 /** How often the server looks for posts you pressed Edit on. Short, because you're probably waiting for it. */
@@ -15,6 +15,7 @@ export const REDRAFT_CHECK_MS = 15_000;
 // What Claude gives back for each kind. `cantDo` is for a note it can't follow, like "move it to Friday".
 const cantDo = z.string();
 const PostSchema = z.object({ caption: z.string(), hashtags: z.array(z.string()), cantDo });
+const PicturePostSchema = PostSchema.extend({ picture: PictureOutSchema });
 const ClipSchema = PostSchema.extend({ hook: z.string(), shots: z.array(z.string()), onScreenText: z.array(z.string()) });
 const EmailSchema = z.object({ subject: z.string(), preheader: z.string(), intro: z.string(), cantDo });
 
@@ -46,7 +47,7 @@ async function rewrite(client: Anthropic, item: QueueItem): Promise<{ content: C
           ``,
           `Return the whole ${what} with the note followed. Keep whatever the note doesn't ask you to change.`,
           ...rules.map((r) => `- ${r}`),
-          `- cantDo: you can only change these words, not the day, time, network, link or pictures. If the note asks for something you can't do, or that would break the rules, say what in one short sentence to the owner. Otherwise leave it empty.`,
+          `- cantDo: you can only change what's above, not the day, time, network or link. If the note asks for something you can't do, or that would break the rules, say what in one short sentence to the owner. Otherwise leave it empty.`,
         ].join("\n"),
       }],
     });
@@ -58,10 +59,19 @@ async function rewrite(client: Anthropic, item: QueueItem): Promise<{ content: C
 
   if (content.kind === "post") {
     const limit = CAPTION_LIMITS[item.channel];
-    const { cantDo, caption, hashtags } = await ask(PostSchema, `${item.channel} post`, [
+    const rules = [
       ...(limit ? [`Caption plus hashtags at most ${limit - linkRoom(item.channel, content.link ?? "")} characters.`] : []),
       `Leave links out of the caption: the link is added automatically.`, TAGS,
-    ], { caption: content.caption, hashtags: content.hashtags });
+    ];
+    const current = { caption: content.caption, hashtags: content.hashtags };
+    if (content.picture) {
+      // The picture is drawn from these words, so the note can change it too.
+      const { label = "", subline = "", points = [], ...rest } = content.picture;
+      const { cantDo, caption, hashtags, picture } = await ask(PicturePostSchema, `${item.channel} post and its picture`,
+        [...rules, ...PICTURE_RULES], { ...current, picture: { ...rest, label, subline, points } });
+      return { content: { ...content, caption, hashtags: withHash(hashtags), picture: toPicture(picture) }, cantDo };
+    }
+    const { cantDo, caption, hashtags } = await ask(PostSchema, `${item.channel} post`, rules, current);
     return { content: { ...content, caption, hashtags: withHash(hashtags) }, cantDo };
   }
   if (content.kind === "clip") {

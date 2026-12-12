@@ -29,7 +29,7 @@ Ask about the details that go in `business.json`:
 - The business name and its website.
 - Where it is, so you can pick the timezone name (like `America/New_York`). Confirm the timezone name with them.
 - What time of day posts should go out.
-- Which days get a post, and whether each one is for X or Threads. These are the only two the writer handles today.
+- Which days get a post, and whether each one is for X, Threads or Instagram. These are the only three the writer handles today. Instagram posts come with a picture the server draws, in Hexxo's logo and colors for now: for another business, change them in `apps/server/src/picture.ts` and `apps/server/assets/`.
 
 Then ask about what goes in the writer's brief:
 
