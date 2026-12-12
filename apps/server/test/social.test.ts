@@ -159,3 +159,14 @@ test("a week with no Instagram tells Claude every picture is null", async () => 
   await draftSocialWeek(new MemoryQueueStore(), client, "2026-11-29", hexxo);
   assert.match(requests[0].messages[0].content, /Every post's picture is null/);
 });
+
+test("a LinkedIn day becomes a LinkedIn draft, named LinkedIn to Claude, with room left for its whole link", async () => {
+  const withLinkedIn: Business = { ...hexxo, weeklyPosts: [{ day: "Tuesday", channel: "linkedin" }] };
+  const { client, requests } = fakeClaude([{ slot: 1, caption: "Building Hexxo in DFW", hashtags: [] }]);
+
+  const { saved } = await draftSocialWeek(new MemoryQueueStore(), client, "2026-11-29", withLinkedIn);
+
+  assert.deepEqual(saved.map((i) => [i.channel, i.scheduledFor]), [["linkedin", "2026-12-01T12:00:00-06:00"]]);
+  const link = "https://hexxo.store/?utm_source=linkedin&utm_medium=social&utm_campaign=week-2026-11-29";
+  assert.match(requests[0].messages[0].content, new RegExp(`Slot 1: LinkedIn, .*at most ${3000 - link.length - 4} characters`));
+});

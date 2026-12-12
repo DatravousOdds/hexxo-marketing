@@ -10,7 +10,7 @@ export const BRIEF = readFileSync(new URL("./socialBrief.md", import.meta.url), 
 
 /**
  * Room the link takes in a post, plus the blank lines around the hashtags. X counts any
- * link as 23 characters; Threads counts every character of it, tracking tags included.
+ * link as 23 characters; Threads and LinkedIn count every character of it, tracking tags included.
  */
 export const linkRoom = (channel: string, link: string) => (channel === "x" ? 23 : link.length) + 4;
 
@@ -42,7 +42,8 @@ export const toPicture = (p: z.infer<typeof PictureOutSchema>): z.output<typeof 
   points: p.layout === "tip" ? p.points : [],
 });
 
-const CHANNEL_NAME = { x: "X", threads: "Threads", instagram: "Instagram" } as const;
+/** How each network is named to Claude. Keyed by the plan's list, so a new network can't be left unnamed. */
+const CHANNEL_NAME: Record<Business["weeklyPosts"][number]["channel"], string> = { x: "X", threads: "Threads", instagram: "Instagram", linkedin: "LinkedIn" };
 
 const PostsSchema = z.object({
   posts: z.array(z.object({
@@ -90,7 +91,7 @@ export function nextSunday(now: Date, timeZone: string): string {
 }
 
 /**
- * Asks Claude for one week of X, Threads and Instagram posts and saves them as pending
+ * Asks Claude for one week of X, Threads, Instagram and LinkedIn posts and saves them as pending
  * drafts for the owner. Each post goes through addDraft, the same checks as
  * any agent's draft, so one bad post is skipped rather than saved.
  */

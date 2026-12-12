@@ -6,6 +6,7 @@
   "weeklyPosts": [
     { "day": "Monday", "channel": "x" },
     { "day": "Tuesday", "channel": "threads" },
+    { "day": "Tuesday", "channel": "linkedin" },
     { "day": "Wednesday", "channel": "x" },
     { "day": "Thursday", "channel": "threads" },
     { "day": "Friday", "channel": "x" }
