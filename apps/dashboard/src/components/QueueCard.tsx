@@ -102,7 +102,7 @@ export function QueueCard({ item, onMove }: Props) {
         <button
           type="button"
           onClick={() => void copy()}
-          className={`mt-2 rounded-lg px-3 py-2 text-sm font-medium ${TONE.neutral}`}
+          className={`mt-2 min-h-11 rounded-lg px-3 py-2 text-sm font-medium ${TONE.neutral}`}
         >
           <span aria-live="polite">{copied ? "Copied" : (COPY_LABEL[item.kind] ?? "Copy post")}</span>
         </button>
@@ -113,7 +113,7 @@ export function QueueCard({ item, onMove }: Props) {
         </p>
       )}
       {item.status === "posted" && item.externalUrl && (
-        <a href={item.externalUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm text-emerald-300 underline">View post</a>
+        <a href={item.externalUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center text-sm text-emerald-300 underline">View post</a>
       )}
       {item.status === "rejected" && item.rejectReason && (
         <p className="mt-2 text-xs text-neutral-500">Rejected: {item.rejectReason}</p>
@@ -129,7 +129,7 @@ export function QueueCard({ item, onMove }: Props) {
           </label>
           <textarea
             id={`note-${item.id}`}
-            className="w-full rounded-lg border border-neutral-700 bg-neutral-950 p-2 text-sm text-neutral-100"
+            className="w-full rounded-lg border border-neutral-700 bg-neutral-950 p-2 text-base text-neutral-100 sm:text-sm"
             rows={3}
             value={note}
             onChange={(e) => setNote(e.target.value)}
@@ -137,10 +137,10 @@ export function QueueCard({ item, onMove }: Props) {
             autoFocus
           />
           <div className="flex gap-2">
-            <button type="submit" disabled={busy} className={`rounded-lg px-3 py-2 text-sm font-medium ${TONE[noteFor.tone]}`}>
+            <button type="submit" disabled={busy} className={`min-h-11 rounded-lg px-3 py-2 text-sm font-medium ${TONE[noteFor.tone]}`}>
               {noteFor.label}
             </button>
-            <button type="button" disabled={busy} onClick={() => setNoteFor(null)} className={`rounded-lg px-3 py-2 text-sm ${TONE.neutral}`}>
+            <button type="button" disabled={busy} onClick={() => setNoteFor(null)} className={`min-h-11 rounded-lg px-3 py-2 text-sm ${TONE.neutral}`}>
               Cancel
             </button>
           </div>
@@ -153,7 +153,7 @@ export function QueueCard({ item, onMove }: Props) {
                 key={a.to}
                 disabled={busy}
                 onClick={() => (a.needsNote ? setNoteFor(a) : void run(a))}
-                className={`min-h-10 flex-1 rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-50 ${TONE[a.tone]}`}
+                className={`min-h-11 flex-1 rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-50 ${TONE[a.tone]}`}
               >
                 {a.label}
               </button>

@@ -60,7 +60,7 @@ export default function App() {
         {supabase && (
           <button
             onClick={() => void supabase?.auth.signOut()}
-            className="rounded-lg px-3 py-2 text-sm text-neutral-400 hover:bg-neutral-900 hover:text-neutral-100"
+            className="min-h-11 rounded-lg px-3 py-2 text-sm text-neutral-400 hover:bg-neutral-900 hover:text-neutral-100"
           >
             Sign out
           </button>
@@ -75,7 +75,7 @@ export default function App() {
             key={t.id}
             onClick={() => setTab(t.id)}
             aria-pressed={tab === t.id}
-            className={`flex-1 whitespace-nowrap rounded-md px-2 py-2 text-sm ${tab === t.id ? "bg-neutral-800 font-medium text-neutral-100" : "text-neutral-400"}`}
+            className={`min-h-11 flex-1 whitespace-nowrap rounded-md px-2 py-2 text-sm ${tab === t.id ? "bg-neutral-800 font-medium text-neutral-100" : "text-neutral-400"}`}
           >
             {t.label} <span className="text-neutral-500">{counts[t.id]}</span>
           </button>

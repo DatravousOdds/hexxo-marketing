@@ -2,4 +2,6 @@
 
 body {
   background-color: var(--color-neutral-950);
+  /* Long links and IDs have no spaces to wrap at; without this they run off the screen on phones. */
+  overflow-wrap: break-word;
 }

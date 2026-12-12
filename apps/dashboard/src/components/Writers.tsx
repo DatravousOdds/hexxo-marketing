@@ -27,7 +27,7 @@ function ConnectButton({ path, again }: { path: string; again: boolean }) {
         type="button"
         onClick={() => void connect()}
         disabled={busy}
-        className="rounded bg-neutral-800 px-2 py-0.5 text-xs font-medium text-neutral-100 hover:bg-neutral-700 disabled:opacity-50"
+        className="min-h-11 rounded-lg bg-neutral-800 px-3 text-sm font-medium text-neutral-100 hover:bg-neutral-700 disabled:opacity-50"
       >
         {again ? "Connect again" : "Connect"}
       </button>

@@ -58,12 +58,12 @@ function SignIn() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-lg border border-neutral-700 bg-neutral-950 p-2 text-sm text-neutral-100"
+            className="w-full rounded-lg border border-neutral-700 bg-neutral-950 p-2 text-base text-neutral-100 sm:text-sm"
           />
           <button
             type="submit"
             disabled={busy}
-            className="min-h-10 w-full rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-neutral-950 hover:bg-emerald-400 disabled:opacity-50"
+            className="min-h-11 w-full rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-neutral-950 hover:bg-emerald-400 disabled:opacity-50"
           >
             {busy ? "Sending…" : "Email me a sign-in link"}
           </button>
