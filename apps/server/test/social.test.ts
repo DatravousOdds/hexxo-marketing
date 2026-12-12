@@ -15,7 +15,7 @@ const hexxo: Business = {
 };
 
 // A stand-in for Claude: returns the posts we give it and records the request.
-function fakeClaude(posts: Array<{ slot: number; caption: string; hashtags: string[] }>) {
+function fakeClaude(posts: Array<{ slot: number; caption: string; hashtags: string[]; picture?: object | null }>) {
   const requests: any[] = [];
   const client = {
     beta: { messages: { parse: async (req: any) => {
@@ -115,4 +115,47 @@ test("each post's length budget leaves room for its real link: 23 characters on 
   const threadsLink = "https://hexxo.store/?utm_source=threads&utm_medium=social&utm_campaign=week-2026-11-29";
   assert.match(prompt, /Slot 1: X, .*at most 253 characters/); // 280 - 23 - 4
   assert.match(prompt, new RegExp(`Slot 2: Threads, .*at most ${500 - threadsLink.length - 4} characters`));
+});
+
+const withInstagram: Business = { ...hexxo, weeklyPosts: [{ day: "Monday", channel: "instagram" }, { day: "Tuesday", channel: "instagram" }, { day: "Wednesday", channel: "x" }] };
+const statement = { layout: "statement", theme: "red", label: "", headline: "0% fees in 2027", subline: "", points: ["stray"] };
+
+test("an Instagram day gets a post with its picture; empty fields are left out, points stay only on a tip, X gets none", async () => {
+  const tip = { layout: "tip", theme: "white", label: "Seller tip", headline: "Photos that sell", subline: "", points: ["Daylight", "Plain background"] };
+  const { client, requests } = fakeClaude([
+    { slot: 1, caption: "Fees", hashtags: [], picture: statement },
+    { slot: 2, caption: "Tips", hashtags: [], picture: tip },
+    { slot: 3, caption: "X post", hashtags: [], picture: statement }, // whatever Claude says, X posts have no picture
+  ]);
+
+  const { saved, skipped } = await draftSocialWeek(new MemoryQueueStore(), client, "2026-11-29", withInstagram);
+
+  assert.deepEqual(skipped, []);
+  assert.deepEqual(saved.map((i) => i.content.kind === "post" && i.content.picture), [
+    { layout: "statement", theme: "red", headline: "0% fees in 2027", points: [] },
+    { layout: "tip", theme: "white", label: "Seller tip", headline: "Photos that sell", points: ["Daylight", "Plain background"] },
+    undefined,
+  ]);
+  const prompt: string = requests[0].messages[0].content;
+  assert.match(prompt, /Slot 1: Instagram, Monday/);
+  assert.match(prompt, /Every Instagram post needs a picture/);
+  assert.match(prompt, /No emoji/);
+});
+
+test("an Instagram post whose picture breaks the rules, or that has none, is skipped; the rest are saved", async () => {
+  const { saved, skipped } = await draftSocialWeek(new MemoryQueueStore(), fakeClaude([
+    { slot: 1, caption: "a", hashtags: [], picture: { ...statement, headline: "New drops 🔥" } },
+    { slot: 2, caption: "b", hashtags: [], picture: null },
+    { slot: 3, caption: "c", hashtags: [], picture: null },
+  ]).client, "2026-11-29", withInstagram);
+
+  assert.deepEqual(saved.map((i) => i.channel), ["x"]);
+  assert.match(skipped[0]!, /Slot 1:[\s\S]*No emoji/);
+  assert.match(skipped[1]!, /Slot 2:[\s\S]*needs a picture/);
+});
+
+test("a week with no Instagram tells Claude every picture is null", async () => {
+  const { client, requests } = fakeClaude(fivePosts);
+  await draftSocialWeek(new MemoryQueueStore(), client, "2026-11-29", hexxo);
+  assert.match(requests[0].messages[0].content, /Every post's picture is null/);
 });

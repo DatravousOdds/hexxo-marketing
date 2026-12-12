@@ -22,7 +22,7 @@ export const BusinessSchema = z.strictObject({
   postTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour time, like 12:00"),
   weeklyPosts: z.array(z.strictObject({
     day: z.enum(DAYS),
-    channel: z.enum(["x", "threads"]), // the only two the social writer knows so far
+    channel: z.enum(["x", "threads", "instagram"]), // the ones the social writer knows so far
   })).min(1),
 });
 export type Business = z.infer<typeof BusinessSchema>;
