@@ -9,7 +9,7 @@ type Props = {
   fileName: string;
 };
 
-/** The post's picture as it will look on Instagram, and a download for posting it yourself. */
+/** The post's picture as it will look when posted, and a download for posting it yourself. */
 export function PostPicture({ id, picture, version, fileName }: Props) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);

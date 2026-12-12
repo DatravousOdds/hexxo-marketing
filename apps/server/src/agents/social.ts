@@ -45,10 +45,13 @@ export const toPicture = (p: z.infer<typeof PictureOutSchema>): z.output<typeof 
 /** How each network is named to Claude. Keyed by the plan's list, so a new network can't be left unnamed. */
 const CHANNEL_NAME: Record<Business["weeklyPosts"][number]["channel"], string> = { x: "X", threads: "Threads", instagram: "Instagram", linkedin: "LinkedIn" };
 
+/** The networks whose posts come with a picture Claude designs. */
+const PICTURED: ReadonlySet<string> = new Set(["instagram", "linkedin"]);
+
 const PostsSchema = z.object({
   posts: z.array(z.object({
     slot: z.number(), caption: z.string(), hashtags: z.array(z.string()),
-    picture: PictureOutSchema.nullable(), // Instagram only
+    picture: PictureOutSchema.nullable(), // Instagram and LinkedIn only
   })),
 });
 
@@ -122,8 +125,8 @@ export async function draftSocialWeek(store: QueueStore, client: Anthropic, week
         `Write this week's posts for ${business.name}, one per slot:`,
         ...slots.map((s) => `- Slot ${s.slot}: ${CHANNEL_NAME[s.channel]}, ${dayName(s.date)}. Caption plus hashtags at most ${s.maxChars} characters.`),
         ``,
-        ...(slots.some((s) => s.channel === "instagram")
-          ? [`Every Instagram post needs a picture; every other post's picture is null.`, ...PICTURE_RULES, ``]
+        ...(slots.some((s) => PICTURED.has(s.channel))
+          ? [`Every Instagram and LinkedIn post needs a picture; every other post's picture is null.`, ...PICTURE_RULES, ``]
           : [`Every post's picture is null.`, ``]),
         `Use a different angle for each post. Give each post 0 to 3 hashtags, each one word with no spaces, like #sneakers.`,
         `Leave links out of the captions: a link to ${business.website} is added to every post automatically.`,
@@ -144,6 +147,10 @@ export async function draftSocialWeek(store: QueueStore, client: Anthropic, week
       skipped.push(`Slot ${s.slot}: Claude didn't write it`);
       continue;
     }
+    if (PICTURED.has(s.channel) && !post.picture) { // Edit can only change a picture that's there, so none means skip
+      skipped.push(`Slot ${s.slot}: a ${CHANNEL_NAME[s.channel]} post needs a picture, and Claude didn't make one`);
+      continue;
+    }
     try {
       saved.push(await store.addDraft({
         weekOf, agent: "social", channel: s.channel, scheduledFor: localTime(s.date, business.postTime, business.timezone),
@@ -151,7 +158,7 @@ export async function draftSocialWeek(store: QueueStore, client: Anthropic, week
           // Claude sometimes leaves off the "#"; a tag without it would be pasted as a plain word.
           kind: "post", caption: post.caption, hashtags: post.hashtags.map((h) => (h.startsWith("#") ? h : `#${h}`)),
           link: s.link,
-          ...(s.channel === "instagram" && post.picture && { picture: toPicture(post.picture) }),
+          ...(PICTURED.has(s.channel) && post.picture && { picture: toPicture(post.picture) }),
         },
       }));
     } catch (e) {
