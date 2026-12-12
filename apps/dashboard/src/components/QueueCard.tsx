@@ -2,6 +2,7 @@ import { useState } from "react";
 import { deliveryOf, type Kind, type QueueItem, type Status } from "@hexxo/shared";
 import { ownerActions, type Action } from "./actions";
 import { copyText, preview } from "./preview";
+import { PostPicture } from "./PostPicture";
 
 const STATUS_STYLE: Record<Status, string> = {
   pending: "bg-amber-500/15 text-amber-300",
@@ -84,9 +85,15 @@ export function QueueCard({ item, onMove }: Props) {
         </span>
       </header>
 
+      {item.content.kind === "post" && item.content.picture && (
+        <PostPicture
+          id={item.id} picture={item.content.picture} version={item.fingerprint}
+          fileName={`${item.channel}-${item.scheduledFor.slice(0, 10)}.jpg`}
+        />
+      )}
       {p.title && <h2 className="mt-3 text-sm font-semibold text-neutral-100">{p.title}</h2>}
       <p className="mt-2 whitespace-pre-wrap text-sm text-neutral-200">{p.body}</p>
-      {p.extra && <p className="mt-2 break-words text-xs text-neutral-500">{p.extra}</p>}
+      {p.extra && <p className="mt-2 text-xs text-neutral-500">{p.extra}</p>}
 
       <p className="mt-3 text-xs text-neutral-500">
         {item.agent} agent · revision {item.revision}

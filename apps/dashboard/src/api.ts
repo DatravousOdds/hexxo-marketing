@@ -41,6 +41,19 @@ export function moveItem(id: string, to: Status, note?: string): Promise<QueueIt
   });
 }
 
+/**
+ * A post's picture, as a link that lives in this page (an <img> can't send your sign-in itself).
+ * Free it with URL.revokeObjectURL when the card stops showing it.
+ */
+export async function fetchPicture(id: string): Promise<string> {
+  const token = await accessToken();
+  const res = await fetch(`/api/queue/${encodeURIComponent(id)}/picture`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return URL.createObjectURL(await res.blob());
+}
+
 export function fetchStatus(): Promise<WriterStatus[]> {
   return request("/status", z.array(WriterStatusSchema));
 }

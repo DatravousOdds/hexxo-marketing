@@ -42,6 +42,10 @@ export const DraftInputSchema = z
     if (kind === "clip" && deliveryOf(kind, d.channel) === "auto" && !d.media.some((m) => m.kind === "video")) {
       ctx.addIssue({ code: "custom", path: ["media"], message: "A clip needs a video" });
     }
+    // Instagram won't take a post without a picture: one the server draws, or an image.
+    if (d.content.kind === "post" && d.channel === "instagram" && !d.content.picture && !d.media.some((m) => m.kind === "image")) {
+      ctx.addIssue({ code: "custom", path: ["content", "picture"], message: "An Instagram post needs a picture" });
+    }
   });
 export type DraftInput = z.infer<typeof DraftInputSchema>;
 

@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import satori from "satori";
 import sharp from "sharp";
-import { z } from "zod";
-import { BUSINESS } from "@hexxo/shared";
+import type { z } from "zod";
+import { BUSINESS, PictureSchema, type Picture } from "@hexxo/shared";
 
 /**
  * Makes an Instagram post's picture from a few words. Claude picks the layout and
@@ -11,23 +11,6 @@ import { BUSINESS } from "@hexxo/shared";
  * No browser: satori lays the design out as a drawing, sharp turns that into a JPEG
  * (the only picture type Instagram takes).
  */
-
-export const LAYOUTS = ["statement", "centered", "tip"] as const;
-export const THEMES = ["red", "black", "white"] as const;
-
-// The fonts can't draw emoji, so one would show as an empty box.
-const words = (max: number) =>
-  z.string().trim().min(1).max(max).refine((s) => !/\p{Extended_Pictographic}/u.test(s), "No emoji: the picture can't show them");
-
-export const PictureSchema = z.object({
-  layout: z.enum(LAYOUTS),
-  theme: z.enum(THEMES),
-  headline: words(60),
-  subline: words(110).optional(),
-  label: words(24).optional(),          // small tag above, like "SELLER TIP"
-  points: z.array(words(60)).max(3).default([]), // the tip layout's list
-}).refine((p) => p.layout !== "tip" || p.points.length > 0, { message: "A tip needs at least one point", path: ["points"] });
-export type Picture = z.input<typeof PictureSchema>;
 
 // Instagram's tallest allowed shape (4:5), so the post fills the most screen.
 export const WIDTH = 1080;

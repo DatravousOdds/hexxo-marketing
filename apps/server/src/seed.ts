@@ -18,8 +18,8 @@ export async function seed(store: MemoryQueueStore): Promise<void> {
         caption: "Founding Sellers pay 0% seller fees on their first $10K in 2027 sales. List by Dec 31 to lock it in.",
         hashtags: ["#sneakers", "#resell", "#hexxo"],
         link: "https://hexxo.store/sell?utm_source=instagram&utm_medium=social&utm_campaign=founding_seller",
+        picture: { layout: "statement", theme: "red", label: "Founding sellers", headline: "0% fees on your first $10K of 2027 sales", subline: "List by Dec 31 to lock it in." },
       },
-      media: [{ position: 0, kind: "image", storagePath: "samples/fee-compare.png", sha256: fakeHash("a"), altText: "Fee comparison chart" }],
     },
     {
       weekOf: WEEK, agent: "video", channel: "tiktok",

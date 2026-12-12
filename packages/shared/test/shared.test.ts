@@ -70,6 +70,14 @@ test("drafts are rejected for wrong channel, long caption, or a clip posted for 
   );
 });
 
+test("an Instagram post needs a picture, and the picture's words must fit it", () => {
+  const instagram = (content: object) => DraftInputSchema.safeParse({ ...draft, channel: "instagram", content: { kind: "post", caption: "c", ...content } });
+  assert.equal(instagram({}).success, false);
+  assert.equal(instagram({ picture: { layout: "tip", theme: "red", headline: "Photos that sell" } }).success, false); // a tip with no points
+  assert.equal(instagram({ picture: { layout: "statement", theme: "red", headline: "New drops 🔥" } }).success, false);
+  assert.equal(instagram({ picture: { layout: "statement", theme: "red", headline: "New drops every week" } }).success, true);
+});
+
 test("a TikTok clip can be just the script, since you film and post it yourself", () => {
   const script = DraftInputSchema.parse({
     ...draft, channel: "tiktok", content: { kind: "clip", caption: "c", hook: "h", shots: ["Close-up of the tag"] },
