@@ -39,7 +39,7 @@ export function PostPicture({ id, picture, version, fileName }: Props) {
       ) : (
         // Button-sized like the card's other buttons, so it's easy to tap on a phone.
         src && (
-          <a href={src} download={fileName} className="mt-2 inline-flex min-h-10 items-center rounded-lg bg-neutral-800 px-3 text-sm font-medium text-neutral-100 hover:bg-neutral-700">
+          <a href={src} download={fileName} className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-neutral-800 px-3 text-sm font-medium text-neutral-100 hover:bg-neutral-700">
             Download picture
           </a>
         )
