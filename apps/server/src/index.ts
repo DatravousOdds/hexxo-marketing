@@ -14,6 +14,7 @@ import { storeSourceFromEnv } from "./agents/storeListings.js";
 import { resendNotifier } from "./notify.js";
 import { SupabaseConnectionStore, type ConnectionStore } from "./connections.js";
 import { currentThreadsLine, RENEW_CHECK_MS, threadsLogin } from "./threadsLogin.js";
+import { currentLinkedInLine, linkedinLogin } from "./linkedinLogin.js";
 import { LIVE, realSender, sendFake } from "./publish/senders.js";
 import { threadsSender } from "./publish/threads.js";
 import { siteSender } from "./publish/site.js";
@@ -37,9 +38,12 @@ const dashboardUrl = process.env.RENDER_EXTERNAL_URL ?? "http://localhost:5173";
 const online = process.env.NODE_ENV === "production";
 // Where Threads sends you back after Allow. Your Meta app must list this exact address.
 const threadsRedirect = `${dashboardUrl}/api/threads/callback`;
+// Where LinkedIn sends you back after Allow. Your LinkedIn app's Auth tab must list this exact address.
+const linkedinRedirect = `${dashboardUrl}/api/linkedin/callback`;
 let store: QueueStore;
 let connections: ConnectionStore | null = null;
 let threads: ReturnType<typeof threadsLogin> | null = null;
+let linkedin: ReturnType<typeof linkedinLogin> | null = null;
 let email: ReturnType<typeof resendNotifier> | null = null;
 // Each writer's latest failure, for the dashboard. Empty when the writers aren't running.
 let lastProblems: () => ReadonlyMap<string, { at: string; message: string }> = () => new Map();
@@ -59,6 +63,10 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
     // Now and daily: a server that restarts often (every merge) still gets its check in.
     void threads.renew();
     setInterval(threads.renew, RENEW_CHECK_MS);
+  }
+  const { LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET } = process.env;
+  if (LINKEDIN_CLIENT_ID && LINKEDIN_CLIENT_SECRET) {
+    linkedin = linkedinLogin({ clientId: LINKEDIN_CLIENT_ID, clientSecret: LINKEDIN_CLIENT_SECRET, redirectUri: linkedinRedirect }, connections);
   }
   const { RESEND_API_KEY } = process.env;
   if (RESEND_API_KEY) email = resendNotifier(RESEND_API_KEY, OWNER_EMAIL, dashboardUrl, APP_NAME);
@@ -102,9 +110,13 @@ app.get("/api/guides", async (_req, res) => {
 // Owner only: which settings are missing is nobody else's business.
 app.get("/api/status", ...login, async (_req, res) => {
   const threadsSetup = { supabase: connections !== null, appSettings: threads !== null, live: LIVE, online, redirectUri: threadsRedirect, timeZone: BUSINESS.timezone };
+  const linkedinSetup = { supabase: connections !== null, appSettings: linkedin !== null, online, redirectUri: linkedinRedirect, timeZone: BUSINESS.timezone };
   res.json([
     ...writers.map((w) => ({ ...w, problem: (w.name === "Email pings" ? email?.problem() : lastProblems().get(w.name)) ?? null })),
-    await currentThreadsLine(threadsSetup, connections, threads?.problem() ?? null, new Date()),
+    ...await Promise.all([
+      currentThreadsLine(threadsSetup, connections, threads?.problem() ?? null, new Date()),
+      currentLinkedInLine(linkedinSetup, connections, linkedin?.problem() ?? null, new Date()),
+    ]),
   ]);
 });
 
@@ -117,6 +129,15 @@ app.post("/api/threads/connect", ...login, (_req, res) => {
 app.get("/api/threads/callback", async (req, res) => {
   // A failure is logged and shown on the dashboard's Threads line; you land back on the dashboard either way.
   await threads?.finish(req.query).catch((e: Error) => console.error(e.message));
+  res.redirect(303, "/");
+});
+// Connecting LinkedIn works the same way.
+app.post("/api/linkedin/connect", ...login, (_req, res) => {
+  if (linkedin) res.json({ url: linkedin.start() });
+  else res.status(404).json({ error: "LinkedIn isn't set up on the server yet" });
+});
+app.get("/api/linkedin/callback", async (req, res) => {
+  await linkedin?.finish(req.query).catch((e: Error) => console.error(e.message));
   res.redirect(303, "/");
 });
 
