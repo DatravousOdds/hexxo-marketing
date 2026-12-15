@@ -42,6 +42,32 @@ test("Edit on a post: it's redone from your note and comes back to approve, with
   assert.match(asked[0]!, new RegExp(`at most ${500 - LINK.length - 4} characters`));
 });
 
+test("Edit on an Instagram post can change its picture too, and the picture's words still have to fit", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const store = new MemoryQueueStore();
+  const picture = { layout: "statement", theme: "red", headline: "0% fees in 2027", points: [] };
+  const { id, fingerprint } = await edited(store, { ...post, picture }, "Make the picture black", "instagram");
+  const newPicture = { layout: "statement", theme: "black", label: "", headline: "0% fees in 2027", subline: "List by Dec 31", points: [] };
+  const { client, asked } = fakeClaude({ caption: "New drops", hashtags: [], picture: newPicture });
+
+  await redraftWaiting(store, client, new Map());
+
+  const back = (await store.get(id))!;
+  assert.deepEqual([back.status, back.revision], ["pending", 2]);
+  assert.deepEqual(back.content.kind === "post" && back.content.picture,
+    { layout: "statement", theme: "black", headline: "0% fees in 2027", subline: "List by Dec 31", points: [] });
+  assert.notEqual(back.fingerprint, fingerprint); // approving covers the new picture
+  assert.match(asked[0]!, /"theme": "red"/);
+  assert.match(asked[0]!, /No emoji/);
+
+  // A rewrite whose picture breaks the rules comes back unchanged, with the reason.
+  await store.transition(id, "revising", "owner", { note: "Add some fire" });
+  await redraftWaiting(store, fakeClaude({ caption: "New drops", hashtags: [], picture: { ...newPicture, headline: "New drops 🔥" } }).client, new Map());
+  const after = (await store.get(id))!;
+  assert.deepEqual([after.status, after.revision, after.content], ["pending", 2, back.content]);
+  assert.match(after.lastError!, /No emoji/);
+});
+
 test("Edit on a video script redoes the script", async () => {
   const store = new MemoryQueueStore();
   const { id } = await edited(store, { kind: "clip", hook: "Old hook", caption: "Old", shots: ["Tag"] }, "New hook", "tiktok", "video");

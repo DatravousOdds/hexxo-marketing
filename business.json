@@ -5,9 +5,12 @@
   "postTime": "12:00",
   "weeklyPosts": [
     { "day": "Monday", "channel": "x" },
+    { "day": "Monday", "channel": "instagram" },
     { "day": "Tuesday", "channel": "threads" },
     { "day": "Wednesday", "channel": "x" },
+    { "day": "Wednesday", "channel": "instagram" },
     { "day": "Thursday", "channel": "threads" },
-    { "day": "Friday", "channel": "x" }
+    { "day": "Friday", "channel": "x" },
+    { "day": "Friday", "channel": "instagram" }
   ]
 }

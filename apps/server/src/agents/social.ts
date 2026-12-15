@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { CAPTION_LIMITS, DAYS, type Business, type QueueItem } from "@hexxo/shared";
+import { CAPTION_LIMITS, DAYS, LAYOUTS, THEMES, type Business, type PictureSchema, type QueueItem } from "@hexxo/shared";
 import type { QueueStore } from "../store/queueStore.js";
 
 /** What the writers know about the business. Edit socialBrief.md to change it; no code change needed. */
@@ -14,8 +14,41 @@ export const BRIEF = readFileSync(new URL("./socialBrief.md", import.meta.url), 
  */
 export const linkRoom = (channel: string, link: string) => (channel === "x" ? 23 : link.length) + 4;
 
+/**
+ * A picture as Claude gives it: every field present, "" for none. Loose on purpose: the real
+ * limits are checked per post when it's saved, so one picture that breaks them skips that post,
+ * not the whole week.
+ */
+export const PictureOutSchema = z.object({
+  layout: z.enum(LAYOUTS), theme: z.enum(THEMES),
+  label: z.string(), headline: z.string(), subline: z.string(), points: z.array(z.string()),
+});
+
+/** What Claude is told about the picture, for new posts and for rewrites. Limits match PictureSchema. */
+export const PICTURE_RULES = [
+  `picture: the words and look of the post's picture. Short and bold: the caption carries the detail.`,
+  `  layout: "statement" (logo, one big line; for news and offers), "centered" (big logo; for brand moments) or "tip" (tag, headline, 1 to 3 numbered points; for seller and buyer tips).`,
+  `  theme: "red", "black" or "white". Vary it across the week.`,
+  `  headline: at most 60 characters. subline: one line under it, at most 110, or "". label: a small tag like "SELLER TIP", at most 24, or "".`,
+  `  points: for "tip" only, 1 to 3, each at most 60 characters. Otherwise [].`,
+  `  No emoji anywhere in the picture: it can't show them.`,
+];
+
+/** Claude's picture as a post keeps it: empty fields left out, and points only on a tip, so the alt text matches what's drawn. */
+export const toPicture = (p: z.infer<typeof PictureOutSchema>): z.output<typeof PictureSchema> => ({
+  layout: p.layout, theme: p.theme, headline: p.headline,
+  ...(p.label.trim() && { label: p.label }),
+  ...(p.subline.trim() && { subline: p.subline }),
+  points: p.layout === "tip" ? p.points : [],
+});
+
+const CHANNEL_NAME = { x: "X", threads: "Threads", instagram: "Instagram" } as const;
+
 const PostsSchema = z.object({
-  posts: z.array(z.object({ slot: z.number(), caption: z.string(), hashtags: z.array(z.string()) })),
+  posts: z.array(z.object({
+    slot: z.number(), caption: z.string(), hashtags: z.array(z.string()),
+    picture: PictureOutSchema.nullable(), // Instagram only
+  })),
 });
 
 /** A link with tracking tags, so a sale can be traced back to the post or email that brought the buyer. */
@@ -57,7 +90,7 @@ export function nextSunday(now: Date, timeZone: string): string {
 }
 
 /**
- * Asks Claude for one week of X and Threads posts and saves them as pending
+ * Asks Claude for one week of X, Threads and Instagram posts and saves them as pending
  * drafts for the owner. Each post goes through addDraft, the same checks as
  * any agent's draft, so one bad post is skipped rather than saved.
  */
@@ -86,8 +119,11 @@ export async function draftSocialWeek(store: QueueStore, client: Anthropic, week
       role: "user",
       content: [
         `Write this week's posts for ${business.name}, one per slot:`,
-        ...slots.map((s) => `- Slot ${s.slot}: ${s.channel === "x" ? "X" : "Threads"}, ${dayName(s.date)}. Caption plus hashtags at most ${s.maxChars} characters.`),
+        ...slots.map((s) => `- Slot ${s.slot}: ${CHANNEL_NAME[s.channel]}, ${dayName(s.date)}. Caption plus hashtags at most ${s.maxChars} characters.`),
         ``,
+        ...(slots.some((s) => s.channel === "instagram")
+          ? [`Every Instagram post needs a picture; every other post's picture is null.`, ...PICTURE_RULES, ``]
+          : [`Every post's picture is null.`, ``]),
         `Use a different angle for each post. Give each post 0 to 3 hashtags, each one word with no spaces, like #sneakers.`,
         `Leave links out of the captions: a link to ${business.website} is added to every post automatically.`,
         `Return every slot exactly once.`,
@@ -114,6 +150,7 @@ export async function draftSocialWeek(store: QueueStore, client: Anthropic, week
           // Claude sometimes leaves off the "#"; a tag without it would be pasted as a plain word.
           kind: "post", caption: post.caption, hashtags: post.hashtags.map((h) => (h.startsWith("#") ? h : `#${h}`)),
           link: s.link,
+          ...(s.channel === "instagram" && post.picture && { picture: toPicture(post.picture) }),
         },
       }));
     } catch (e) {
