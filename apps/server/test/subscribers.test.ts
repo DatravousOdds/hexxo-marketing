@@ -55,6 +55,16 @@ test("reads only the emails of customers with the newsletter on, signed in with 
   });
 });
 
+test("an answer that stops partway is an error, never a shorter list", async () => {
+  const fetchFn = (async (input: string | URL) => String(input).includes("oauth2")
+    ? Response.json({ access_token: "google-token" })
+    : Response.json([
+      { document: { fields: { email: { stringValue: "ana@example.com" } } } },
+      { error: { code: 503, message: "The service is currently unavailable." } },
+    ])) as typeof fetch;
+  await assert.rejects(newsletterEmails(account, fetchFn, NOW), /stopped partway: The service is currently unavailable/);
+});
+
 /** A stand-in for Resend with a "newsletter" list. `known` are people Resend has but not on the list. */
 function resend(onList: Array<{ id: string; email: string }>, known: string[] = [], refuse: string[] = []) {
   const calls: string[] = [];

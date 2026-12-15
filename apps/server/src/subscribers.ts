@@ -78,7 +78,11 @@ export async function newsletterEmails(
     const reason = ((Array.isArray(body) ? body[0] : body) as { error?: { message?: string } } | null)?.error?.message;
     throw new Error(`Firebase: ${reason ?? `HTTP ${res.status}`}`);
   }
-  const rows = (await res.json()) as Array<{ document?: { fields?: { email?: { stringValue?: string } } } }>;
+  const rows = (await res.json()) as Array<{ document?: { fields?: { email?: { stringValue?: string } } }; error?: { message?: string } }>;
+  // A streamed answer that fails partway ends with an error row. The rows before it are only some of the
+  // subscribers, and syncing to them would take the rest off the list.
+  const broken = rows.find((r) => r.error);
+  if (broken) throw new Error(`Firebase stopped partway: ${broken.error?.message ?? "no reason given"}`);
   const emails = rows.map((r) => r.document?.fields?.email?.stringValue?.trim().toLowerCase() ?? "");
   return new Set(emails.filter((e) => EMAIL.test(e)));
 }

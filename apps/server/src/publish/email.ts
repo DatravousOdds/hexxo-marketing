@@ -39,15 +39,25 @@ export function resendSender(apiKey: string, from: string, fetchFn: typeof fetch
       throw new PostByHand("This email has no unsubscribe link, so it wasn't sent. Add one and send it yourself, then press Mark posted.");
     }
 
-    // 1. Find the list by name. Nothing is sent yet.
+    // 1. Find the list by name, and check someone is on it. Nothing is sent yet.
     let segment_id: string | undefined;
+    let empty = false;
     try {
       segment_id = await segmentId(apiKey, segment, fetchFn, signal);
+      if (segment_id) {
+        const res = await fetchFn(`${API}/segments/${segment_id}/contacts?limit=1`, { headers, signal });
+        if (!res.ok) throw new Error(await reasonOf(res));
+        empty = ((await res.json()) as { data: unknown[] }).data.length === 0;
+      }
     } catch (e) {
       throw new SendRefused(`Couldn't reach your Resend lists: ${errorText(e)}`);
     }
     if (!segment_id) {
       throw new PostByHand(`Resend has no list named "${segment}". Send this one yourself, then press Mark posted. For the next ones, make a segment called "${segment}" in Resend.`);
+    }
+    // An empty list (the hourly copy hasn't run, or keeps failing) would "send" to nobody and still show posted.
+    if (empty) {
+      throw new PostByHand(`Your Resend list "${segment}" has nobody on it, so nothing was sent. Check the dashboard's Newsletter list line, then send this one yourself and press Mark posted.`);
     }
 
     // 2. Create the broadcast and send it in the same call. A clear "no" means nothing went out.
