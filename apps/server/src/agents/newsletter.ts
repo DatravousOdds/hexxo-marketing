@@ -5,6 +5,7 @@ import { DAYS, type Business } from "@hexxo/shared";
 import type { QueueStore } from "../store/queueStore.js";
 import { BRIEF, addDays, localTime, trackedLink } from "./social.js";
 import type { Listing, weeklyHighlights } from "./storeListings.js";
+import { UNSUBSCRIBE_LINK } from "../publish/email.js";
 
 // shortcut: one send time for every business; move it into business.json when a business needs another.
 export const SEND_DAY: (typeof DAYS)[number] = "Thursday";
@@ -69,6 +70,7 @@ function render(intro: string, sections: Array<[string, Listing[]]>, link: (url:
     ...shown.map(([heading, items]) =>
       [heading.toUpperCase(), ...items.map((l) => `${title(l)}\n${details(l)}\n${link(l.url)}`)].join("\n\n")),
     `See everything: ${shopAll}`,
+    `Unsubscribe: ${UNSUBSCRIBE_LINK}`,
   ].join("\n\n");
 
   const html = [
@@ -83,6 +85,7 @@ function render(intro: string, sections: Array<[string, Listing[]]>, link: (url:
       }),
     ]),
     `<p><a href="${escape(shopAll)}">See everything on ${escape(new URL(website).host)}</a></p>`,
+    `<p><a href="${UNSUBSCRIBE_LINK}">Unsubscribe</a></p>`,
   ].join("\n");
 
   return { text, html };
@@ -90,8 +93,8 @@ function render(intro: string, sections: Array<[string, Listing[]]>, link: (url:
 
 /**
  * Writes the week's newsletter and saves it as one pending email for Thursday 10:00,
- * which you approve on the dashboard and send yourself. Returns null without calling
- * Claude when nothing was listed this week: the same markdowns every week isn't news.
+ * which goes out through Resend once you approve it (or comes to you to send, if Resend isn't set up).
+ * Returns null without calling Claude when nothing was listed this week: the same markdowns every week isn't news.
  */
 export async function draftNewsletter(
   store: QueueStore, client: Anthropic, weekOf: string, business: Business,

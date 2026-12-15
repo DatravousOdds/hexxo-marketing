@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Business } from "@hexxo/shared";
 import { MemoryQueueStore } from "../src/store/memoryStore.js";
-import { draftNewsletter, newsletterWeek } from "../src/agents/newsletter.js";
+import { draftNewsletter, newsletterWeek, withIntro } from "../src/agents/newsletter.js";
 import type { Listing } from "../src/agents/storeListings.js";
 
 // Fixed here, not read from business.json, so changing the real settings can't break these tests.
@@ -52,6 +52,13 @@ test("saves one pending email for Thursday 10am: Claude's words, the store's pro
   assert.match(item.content.text, /Christian Louboutin Louis Orlato\nSize 10 · new · \$260 \(retail \$1,000\)/);
   assert.match(item.content.text, /product\.html\?id=bred&utm_source=newsletter&utm_medium=email&utm_campaign=week-2026-11-29/);
   assert.match(item.content.html, /<img src="https:\/\/img\/bred\.jpg"/);
+  // Every newsletter ends with Resend's unsubscribe link, so you see it before you approve.
+  assert.match(item.content.html, /<a href="\{\{\{RESEND_UNSUBSCRIBE_URL\}\}\}">Unsubscribe<\/a><\/p>$/);
+  assert.match(item.content.text, /\n\nUnsubscribe: \{\{\{RESEND_UNSUBSCRIBE_URL\}\}\}$/);
+  // Edit rewrites only the opening words, so the link must survive it too, or the sender hands it back.
+  const edited = withIntro(item.content, "New opening words.");
+  assert.match(edited.html, /^<p>New opening words\.<\/p>[\s\S]*<a href="\{\{\{RESEND_UNSUBSCRIBE_URL\}\}\}">Unsubscribe<\/a><\/p>$/);
+  assert.match(edited.text, /^New opening words\.[\s\S]*\n\nUnsubscribe: \{\{\{RESEND_UNSUBSCRIBE_URL\}\}\}$/);
   assert.match(requests[0].messages[0].content, /Just dropped:\n- Jordan 4 bred: Size 10 · new · \$180/);
 });
 
