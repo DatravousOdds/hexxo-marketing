@@ -44,6 +44,9 @@ let store: QueueStore;
 let connections: ConnectionStore | null = null;
 let threads: ReturnType<typeof threadsLogin> | null = null;
 let email: ReturnType<typeof resendNotifier> | null = null;
+// Read before anything starts, so a broken key stops the server whichever mode it's in.
+const storeKey = serviceAccountFromEnv();
+let newsletterList: ReturnType<typeof startSubscriberSync> | null = null;
 // Each writer's latest failure, for the dashboard. Empty when the writers aren't running.
 let lastProblems: () => ReadonlyMap<string, { at: string; message: string }> = () => new Map();
 // With Supabase, only the owner's sign-in may use the queue. In memory mode it's
@@ -65,6 +68,8 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
   }
   const { RESEND_API_KEY } = process.env;
   if (RESEND_API_KEY) email = resendNotifier(RESEND_API_KEY, OWNER_EMAIL, dashboardUrl, APP_NAME);
+  // Keeps the Resend newsletter list matching who has the newsletter switched on in the store.
+  if (storeKey && RESEND_API_KEY) newsletterList = startSubscriberSync(storeKey, RESEND_API_KEY, SEGMENT);
   // Supabase only: in memory mode the drafts would vanish on restart but still cost money.
   if (process.env.ANTHROPIC_API_KEY) {
     lastProblems = startWeeklyWriter(store, storeSourceFromEnv(BUSINESS.website), email?.notify ?? null);
@@ -80,7 +85,7 @@ startRedrafts(store, Boolean(SUPABASE_URL && process.env.ANTHROPIC_API_KEY));
 // Which writers are on, in the log and on the dashboard, so a missing setting is easy to spot.
 const writers = writerStatus({
   supabase: Boolean(SUPABASE_URL), claudeKey: Boolean(process.env.ANTHROPIC_API_KEY),
-  storeSettings: storeSourceFromEnv(BUSINESS.website) !== null, resendKey: Boolean(process.env.RESEND_API_KEY), online,
+  storeSettings: storeSourceFromEnv(BUSINESS.website) !== null, resendKey: Boolean(process.env.RESEND_API_KEY), storeKey: storeKey !== null, online,
 });
 for (const w of writers) console.log(`${w.name}: ${w.on ? "on" : "off"}. ${w.detail}`);
 // Real posting only with PUBLISH_LIVE=true, and only to networks with a real sender (Threads once connected, guides, and newsletters).
@@ -91,13 +96,6 @@ const emailSender = RESEND_API_KEY && EMAIL_FROM ? { email: resendSender(RESEND_
 startScheduler(store, connections ? realSender(LIVE ? { threads: threadsSender(connections), site: siteSender(BUSINESS.website), ...emailSender } : {}) : sendFake, email?.notify ?? null);
 console.log(!connections ? "Sample posts are only pretended" : LIVE ? "Real posting is ON" : "Real posting is off: approved posts come to you");
 if (connections && LIVE) console.log(emailSender.email ? "Newsletters: sent through Resend" : "Newsletters: come to you. Set RESEND_API_KEY and EMAIL_FROM to send them through Resend");
-// Keeps the Resend newsletter list matching who has the newsletter switched on in the store.
-const storeKey = serviceAccountFromEnv();
-const newsletterList = storeKey && RESEND_API_KEY ? startSubscriberSync(storeKey, RESEND_API_KEY, SEGMENT) : null;
-const listLine = newsletterList
-  ? { name: "Newsletter list", on: true, detail: "Copies customers with the newsletter on into your Resend list every hour." }
-  : { name: "Newsletter list", on: false, detail: `Add STORE_FIREBASE_SERVICE_ACCOUNT and RESEND_API_KEY ${online ? "in Render > Environment" : "to apps/server/.env"} to turn it on.` };
-console.log(`${listLine.name}: ${listLine.on ? "on" : "off"}. ${listLine.detail}`);
 
 app.use(express.json({ limit: "100kb" }));
 
@@ -117,8 +115,10 @@ app.get("/api/guides", async (_req, res) => {
 app.get("/api/status", ...login, async (_req, res) => {
   const threadsSetup = { supabase: connections !== null, appSettings: threads !== null, live: LIVE, online, redirectUri: threadsRedirect, timeZone: BUSINESS.timezone };
   res.json([
-    ...writers.map((w) => ({ ...w, problem: (w.name === "Email pings" ? email?.problem() : lastProblems().get(w.name)) ?? null })),
-    { ...listLine, problem: newsletterList?.problem() ?? null },
+    ...writers.map((w) => ({
+      ...w,
+      problem: (w.name === "Email pings" ? email?.problem() : w.name === "Newsletter list" ? newsletterList?.problem() : lastProblems().get(w.name)) ?? null,
+    })),
     await currentThreadsLine(threadsSetup, connections, threads?.problem() ?? null, new Date()),
   ]);
 });

@@ -74,7 +74,7 @@ test("posts or another email that week don't stop the newsletter", async () => {
   assert.equal(await newsletterToDraft(store, wednesdayMorning, FORT_WORTH), "2026-11-29");
 });
 
-const setUp = { supabase: true, claudeKey: true, storeSettings: true, resendKey: true, online: true };
+const setUp = { supabase: true, claudeKey: true, storeSettings: true, resendKey: true, storeKey: true, online: true };
 const shown = (setup: typeof setUp) => writerStatus(setup).map((w) => `${w.name}: ${w.on ? "on" : "off"}. ${w.detail}`);
 const newsletterLine = (setup: typeof setUp) => shown(setup).find((line) => line.startsWith("Newsletter:"));
 
@@ -84,6 +84,7 @@ test("with everything set, everything is on and says what it does", () => {
     "Videos: on. Writes next week's 2 video scripts every Sunday.",
     "Guides: on. Writes one guide for your site every Sunday.",
     "Newsletter: on. Writes Thursday's newsletter every Wednesday.",
+    "Newsletter list: on. Copies customers with the newsletter on into your Resend list every hour.",
     "Email pings: on. Emails you when drafts are ready, when a post needs you, and if one goes wrong.",
   ]);
 });
@@ -94,11 +95,12 @@ test("online without the store settings, the newsletter is off and says what to 
 });
 
 test("on your machine without any keys, everything is off and names every missing setting", () => {
-  assert.deepEqual(shown({ ...setUp, claudeKey: false, storeSettings: false, resendKey: false, online: false }), [
+  assert.deepEqual(shown({ ...setUp, claudeKey: false, storeSettings: false, resendKey: false, storeKey: false, online: false }), [
     "Posts: off. Add ANTHROPIC_API_KEY to apps/server/.env to turn it on.",
     "Videos: off. Add ANTHROPIC_API_KEY to apps/server/.env to turn it on.",
     "Guides: off. Add ANTHROPIC_API_KEY to apps/server/.env to turn it on.",
     "Newsletter: off. Add ANTHROPIC_API_KEY, STORE_FIREBASE_PROJECT_ID, and STORE_FIREBASE_API_KEY to apps/server/.env to turn it on.",
+    "Newsletter list: off. Add STORE_FIREBASE_SERVICE_ACCOUNT and RESEND_API_KEY to apps/server/.env to turn it on.",
     "Email pings: off. Add RESEND_API_KEY to apps/server/.env to turn it on.",
   ]);
   // The store settings alone aren't enough: Claude writes the words.
