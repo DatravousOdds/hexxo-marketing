@@ -43,7 +43,7 @@ Without Supabase keys, everything runs on sample data in memory and login is off
 2. When it's live, copy its address (`https://<name>.onrender.com`). In Supabase → Authentication → URL Configuration, set **Site URL** to it and add it under **Redirect URLs**, so sign-in emails link to the live dashboard. Keep `http://localhost:5173` in Redirect URLs for local work.
 3. Check `https://<name>.onrender.com/health`, then sign in.
 
-Real posting stays off until you set `PUBLISH_LIVE` to `true` in Render (type `false` when Render first asks). With it on and Threads connected from the dashboard, approved Threads posts go out by themselves at their time, and the connection renews itself. Everything else, and Threads until then, comes to you to post.
+Real posting stays off until you set `PUBLISH_LIVE` to `true` in Render (type `false` when Render first asks). With it on and Threads connected from the dashboard, approved Threads posts go out by themselves at their time, and the connection renews itself. With it on and `RESEND_API_KEY` and `EMAIL_FROM` set, approved newsletters go out by themselves at their time to everyone on your Resend segment named `newsletter`. Resend skips anyone who unsubscribed. With `STORE_FIREBASE_SERVICE_ACCOUNT` set too (a read-only key, see `apps/server/.env.example`), the server fills that segment every hour with the customers who switched the newsletter on in their store settings. Everything else, and those two until they're set up, comes to you to post.
 
 ## Guides for your site
 

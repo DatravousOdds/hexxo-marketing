@@ -100,9 +100,9 @@ test("business.json is checked: typos and bad values are refused with a reason",
   }
 });
 
-// Nothing sends email yet. As "auto", an approved newsletter would be pretend-sent and marked posted.
-test("you send emails yourself: an approved email is handed to you, never sent automatically", () => {
-  assert.equal(deliveryOf("email", "email"), "handoff");
+// Safe as "auto": with no Resend sender set up, the server's realSender hands the email to you instead of pretending.
+test("approved emails go out by themselves at their time", () => {
+  assert.equal(deliveryOf("email", "email"), "auto");
 });
 
 test("Threads posts go out by themselves; X posts are yours to post, because X charges for each one", () => {

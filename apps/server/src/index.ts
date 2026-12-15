@@ -18,6 +18,9 @@ import { LIVE, realSender, sendFake } from "./publish/senders.js";
 import { threadsSender } from "./publish/threads.js";
 import { siteSender } from "./publish/site.js";
 import { liveGuides } from "./routes/guides.js";
+import { resendSender } from "./publish/email.js";
+import { serviceAccountFromEnv, startSubscriberSync } from "./subscribers.js";
+import { SEGMENT } from "./agents/newsletter.js";
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 4000);
@@ -80,10 +83,21 @@ const writers = writerStatus({
   storeSettings: storeSourceFromEnv(BUSINESS.website) !== null, resendKey: Boolean(process.env.RESEND_API_KEY), online,
 });
 for (const w of writers) console.log(`${w.name}: ${w.on ? "on" : "off"}. ${w.detail}`);
-// Real posting only with PUBLISH_LIVE=true, and only to networks with a real sender (Threads once connected, and guides).
+// Real posting only with PUBLISH_LIVE=true, and only to networks with a real sender (Threads once connected, guides, and newsletters).
 // Every other real post comes to you. Only the sample posts are pretended: a real one must never say "posted" when it wasn't.
-startScheduler(store, connections ? realSender(LIVE ? { threads: threadsSender(connections), site: siteSender(BUSINESS.website) } : {}) : sendFake, email?.notify ?? null);
+// Newsletters go out through Resend with both settings. EMAIL_FROM must be on a domain you verified in Resend.
+const { RESEND_API_KEY, EMAIL_FROM } = process.env;
+const emailSender = RESEND_API_KEY && EMAIL_FROM ? { email: resendSender(RESEND_API_KEY, EMAIL_FROM) } : {};
+startScheduler(store, connections ? realSender(LIVE ? { threads: threadsSender(connections), site: siteSender(BUSINESS.website), ...emailSender } : {}) : sendFake, email?.notify ?? null);
 console.log(!connections ? "Sample posts are only pretended" : LIVE ? "Real posting is ON" : "Real posting is off: approved posts come to you");
+if (connections && LIVE) console.log(emailSender.email ? "Newsletters: sent through Resend" : "Newsletters: come to you. Set RESEND_API_KEY and EMAIL_FROM to send them through Resend");
+// Keeps the Resend newsletter list matching who has the newsletter switched on in the store.
+const storeKey = serviceAccountFromEnv();
+const newsletterList = storeKey && RESEND_API_KEY ? startSubscriberSync(storeKey, RESEND_API_KEY, SEGMENT) : null;
+const listLine = newsletterList
+  ? { name: "Newsletter list", on: true, detail: "Copies customers with the newsletter on into your Resend list every hour." }
+  : { name: "Newsletter list", on: false, detail: `Add STORE_FIREBASE_SERVICE_ACCOUNT and RESEND_API_KEY ${online ? "in Render > Environment" : "to apps/server/.env"} to turn it on.` };
+console.log(`${listLine.name}: ${listLine.on ? "on" : "off"}. ${listLine.detail}`);
 
 app.use(express.json({ limit: "100kb" }));
 
@@ -104,6 +118,7 @@ app.get("/api/status", ...login, async (_req, res) => {
   const threadsSetup = { supabase: connections !== null, appSettings: threads !== null, live: LIVE, online, redirectUri: threadsRedirect, timeZone: BUSINESS.timezone };
   res.json([
     ...writers.map((w) => ({ ...w, problem: (w.name === "Email pings" ? email?.problem() : lastProblems().get(w.name)) ?? null })),
+    { ...listLine, problem: newsletterList?.problem() ?? null },
     await currentThreadsLine(threadsSetup, connections, threads?.problem() ?? null, new Date()),
   ]);
 });

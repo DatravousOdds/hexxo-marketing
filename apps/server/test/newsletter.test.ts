@@ -52,6 +52,9 @@ test("saves one pending email for Thursday 10am: Claude's words, the store's pro
   assert.match(item.content.text, /Christian Louboutin Louis Orlato\nSize 10 · new · \$260 \(retail \$1,000\)/);
   assert.match(item.content.text, /product\.html\?id=bred&utm_source=newsletter&utm_medium=email&utm_campaign=week-2026-11-29/);
   assert.match(item.content.html, /<img src="https:\/\/img\/bred\.jpg"/);
+  // Every newsletter ends with Resend's unsubscribe link, so you see it before you approve.
+  assert.match(item.content.html, /<a href="\{\{\{RESEND_UNSUBSCRIBE_URL\}\}\}">Unsubscribe<\/a><\/p>$/);
+  assert.match(item.content.text, /\n\nUnsubscribe: \{\{\{RESEND_UNSUBSCRIBE_URL\}\}\}$/);
   assert.match(requests[0].messages[0].content, /Just dropped:\n- Jordan 4 bred: Size 10 · new · \$180/);
 });
 
