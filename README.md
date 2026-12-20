@@ -43,7 +43,13 @@ Without Supabase keys, everything runs on sample data in memory and login is off
 2. When it's live, copy its address (`https://<name>.onrender.com`). In Supabase → Authentication → URL Configuration, set **Site URL** to it and add it under **Redirect URLs**, so sign-in emails link to the live dashboard. Keep `http://localhost:5173` in Redirect URLs for local work.
 3. Check `https://<name>.onrender.com/health`, then sign in.
 
-Real posting stays off until you set `PUBLISH_LIVE` to `true` in Render (type `false` when Render first asks). With it on and Threads connected from the dashboard, approved Threads posts go out by themselves at their time, and the connection renews itself. Everything else, and Threads until then, comes to you to post.
+Real posting stays off until you set `PUBLISH_LIVE` to `true` in Render (type `false` when Render first asks). With it on and Threads connected from the dashboard, approved Threads posts go out by themselves at their time, and the connection renews itself. With it on and `RESEND_API_KEY` and `EMAIL_FROM` set, approved newsletters go out by themselves at their time to everyone on your Resend segment named `newsletter`. Resend skips anyone who unsubscribed. With `STORE_FIREBASE_SERVICE_ACCOUNT` set too (a read-only key, see `apps/server/.env.example`), the server fills that segment every hour with the customers who switched the newsletter on in their store settings. Unconfigured channels come to you to post.
+
+## LinkedIn company page
+
+Enable Community Management API access for the LinkedIn app with `w_organization_social` and `rw_organization_admin`. In Auth, register the dashboard URL followed by `/api/linkedin/callback`. Set `LINKEDIN_CLIENT_ID` and `LINKEDIN_CLIENT_SECRET` in Render. Connect from the dashboard as the page administrator. If you manage multiple pages, set `LINKEDIN_ORGANIZATION_ID` to the numeric Hexxo page ID before connecting.
+
+The weekly writer drafts a Tuesday post with a picture. With live posting on, only approved posts publish at their scheduled time. Reconnect before the expiration date shown on the dashboard.
 
 ## Guides for your site
 
