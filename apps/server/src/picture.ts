@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { BUSINESS, PictureSchema, type Picture } from "@hexxo/shared";
 
 /**
- * Makes an Instagram post's picture from a few words. Claude picks the layout and
+ * Makes an Instagram or LinkedIn post's picture from a few words. Claude picks the layout and
  * theme and writes the words; the design itself is fixed here, so every picture is
  * on-brand and no text can run off the edge.
  * No browser: satori lays the design out as a drawing, sharp turns that into a JPEG
@@ -13,6 +13,7 @@ import { BUSINESS, PictureSchema, type Picture } from "@hexxo/shared";
  */
 
 // Instagram's tallest allowed shape (4:5), so the post fills the most screen.
+// shortcut: LinkedIn gets the same shape; its docs don't say whether 4:5 is cropped, so check a real post when LinkedIn posting goes live.
 export const WIDTH = 1080;
 export const HEIGHT = 1350;
 const PAD = 96;

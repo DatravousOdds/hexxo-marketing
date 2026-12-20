@@ -1,4 +1,4 @@
-// Run with `npm run draft:social`. Drafts next week's X, Threads and Instagram posts into
+// Run with `npm run draft:social`. Drafts next week's X, Threads, Instagram and LinkedIn posts into
 // the queue in Supabase, where they wait for your approval on the dashboard.
 import Anthropic from "@anthropic-ai/sdk";
 import { BUSINESS } from "@hexxo/shared";

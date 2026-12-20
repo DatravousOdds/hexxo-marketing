@@ -138,7 +138,7 @@ test("an Instagram day gets a post with its picture; empty fields are left out, 
   ]);
   const prompt: string = requests[0].messages[0].content;
   assert.match(prompt, /Slot 1: Instagram, Monday/);
-  assert.match(prompt, /Every Instagram post needs a picture/);
+  assert.match(prompt, /Every Instagram and LinkedIn post needs a picture/);
   assert.match(prompt, /No emoji/);
 });
 
@@ -158,4 +158,27 @@ test("a week with no Instagram tells Claude every picture is null", async () => 
   const { client, requests } = fakeClaude(fivePosts);
   await draftSocialWeek(new MemoryQueueStore(), client, "2026-11-29", hexxo);
   assert.match(requests[0].messages[0].content, /Every post's picture is null/);
+});
+
+test("a LinkedIn day becomes a LinkedIn draft, named LinkedIn to Claude, with room left for its whole link", async () => {
+  const withLinkedIn: Business = { ...hexxo, weeklyPosts: [{ day: "Tuesday", channel: "linkedin" }] };
+  const { client, requests } = fakeClaude([{ slot: 1, caption: "Building Hexxo in DFW", hashtags: [], picture: statement }]);
+
+  const { saved } = await draftSocialWeek(new MemoryQueueStore(), client, "2026-11-29", withLinkedIn);
+
+  assert.deepEqual(saved.map((i) => [i.channel, i.scheduledFor]), [["linkedin", "2026-12-01T12:00:00-06:00"]]);
+  assert.deepEqual(saved[0]!.content.kind === "post" && saved[0]!.content.picture, { layout: "statement", theme: "red", headline: "0% fees in 2027", points: [] });
+  const link = "https://hexxo.store/?utm_source=linkedin&utm_medium=social&utm_campaign=week-2026-11-29";
+  assert.match(requests[0].messages[0].content, new RegExp(`Slot 1: LinkedIn, .*at most ${3000 - link.length - 4} characters`));
+});
+
+test("a LinkedIn post Claude gives no picture is skipped, so every saved one has a picture Edit can change", async () => {
+  const withLinkedIn: Business = { ...hexxo, weeklyPosts: [{ day: "Tuesday", channel: "linkedin" }, { day: "Wednesday", channel: "x" }] };
+  const { saved, skipped } = await draftSocialWeek(new MemoryQueueStore(), fakeClaude([
+    { slot: 1, caption: "a", hashtags: [], picture: null },
+    { slot: 2, caption: "b", hashtags: [], picture: null },
+  ]).client, "2026-11-29", withLinkedIn);
+
+  assert.deepEqual(saved.map((i) => i.channel), ["x"]);
+  assert.match(skipped[0]!, /Slot 1: a LinkedIn post needs a picture/);
 });

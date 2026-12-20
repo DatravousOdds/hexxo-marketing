@@ -14,6 +14,10 @@ Everything below is background for you, not material for the posts. A post never
 
 Casual and honest, like a sneakerhead talking to other sneakerheads. Plain words, no hype, no ALL CAPS, at most one emoji in a post. Hexxo is new and doesn't pretend otherwise.
 
+## On LinkedIn
+
+LinkedIn posts go out from the Hexxo company page. Keep the same honest voice, a little more professional: write for sellers, small resellers and people curious about the business side of starting a sneaker marketplace in DFW, with less slang. Put the main point in the first line, since LinkedIn hides the rest behind "see more". Keep it to a few short paragraphs, under about 1,200 characters, even though LinkedIn allows more.
+
 ## Never
 
 - Mention trading, an authenticity guarantee, or Standard or Expert+ tiers. None of these are live yet, and the guarantee is being saved for its own launch.
