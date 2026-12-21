@@ -78,6 +78,19 @@ test("a reply that isn't from a Connect you clicked, or is reused, or says you d
   assert.match(login.problem()!.message, /old or wasn't started here/);
 });
 
+test("when LinkedIn itself refuses, the dashboard shows LinkedIn's reason, not that you didn't allow it", async () => {
+  const connections = new MemoryConnectionStore();
+  const login = linkedinLogin(app, connections, linkedinApi().fetchFn, () => NOW);
+  const refusal = { error: "invalid_scope_error", error_description: "The requested permission scope is not valid" };
+
+  await assert.rejects(login.finish({ ...refusal, state: stateOf(login.start()) }));
+  assert.equal(login.problem()!.message, "LinkedIn refused to connect: The requested permission scope is not valid");
+
+  await assert.rejects(login.finish({ error: "server_error", state: stateOf(login.start()) })); // no description given
+  assert.equal(login.problem()!.message, "LinkedIn refused to connect: server_error");
+  assert.equal(await connections.get("linkedin"), null);
+});
+
 test("no page, or more than one, saves nothing and says why", async () => {
   for (const [elements, reason] of [[[], /isn't an admin of any page/], [[{ organization: PAGE }, { organization: "urn:li:organization:9" }], /admin of 2 pages/]] as const) {
     const connections = new MemoryConnectionStore();
