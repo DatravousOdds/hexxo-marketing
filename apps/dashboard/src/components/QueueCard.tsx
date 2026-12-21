@@ -85,90 +85,94 @@ export function QueueCard({ item, onMove }: Props) {
         </span>
       </header>
 
-      {item.content.kind === "post" && item.content.picture && (
-        <PostPicture
-          id={item.id} picture={item.content.picture} version={item.fingerprint}
-          fileName={`${item.channel}-${item.scheduledFor.slice(0, 10)}.jpg`}
-        />
-      )}
-      {p.title && <h2 className="mt-3 text-sm font-semibold text-neutral-100">{p.title}</h2>}
-      <p className="mt-2 whitespace-pre-wrap text-sm text-neutral-200">{p.body}</p>
-      {p.extra && <p className="mt-2 text-xs text-neutral-500">{p.extra}</p>}
-
-      <p className="mt-3 text-xs text-neutral-500">
-        {item.agent} agent · revision {item.revision}
-        {item.media.length > 0 && ` · ${item.media.length} media`}
-      </p>
-      {item.status === "revising" && item.editNote && (
-        <p className="mt-2 rounded bg-sky-500/10 p-2 text-xs text-sky-200">The writer is redoing this from your note: “{item.editNote}”</p>
-      )}
-      {item.status === "handed_off" && !item.lastError && (
-        <p className="mt-2 rounded bg-violet-500/10 p-2 text-xs text-violet-200">Your turn: post, send or set this up yourself, then press Mark posted.</p>
-      )}
-      {item.status === "handed_off" && (
-        <button
-          type="button"
-          onClick={() => void copy()}
-          className={`mt-2 min-h-11 rounded-lg px-3 py-2 text-sm font-medium ${TONE.neutral}`}
-        >
-          <span aria-live="polite">{copied ? "Copied" : (COPY_LABEL[item.kind] ?? "Copy post")}</span>
-        </button>
-      )}
-      {item.lastError && (
-        <p className="mt-2 rounded bg-amber-500/10 p-2 text-xs text-amber-200">
-          {item.status === "failed" ? "Couldn't post: " : ""}{item.lastError}
-        </p>
-      )}
-      {item.status === "posted" && item.externalUrl && (
-        <a href={item.externalUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center text-sm text-emerald-300 underline">View post</a>
-      )}
-      {item.status === "rejected" && item.rejectReason && (
-        <p className="mt-2 text-xs text-neutral-500">Rejected: {item.rejectReason}</p>
-      )}
-
-      {noteFor ? (
-        <form
-          className="mt-3 space-y-2"
-          onSubmit={(e) => { e.preventDefault(); void run(noteFor, note); }}
-        >
-          <label className="block text-xs text-neutral-400" htmlFor={`note-${item.id}`}>
-            {noteFor.needsNote === "required" ? "What should change?" : "Reason (optional)"}
-          </label>
-          <textarea
-            id={`note-${item.id}`}
-            className="w-full rounded-lg border border-neutral-700 bg-neutral-950 p-2 text-base text-neutral-100 sm:text-sm"
-            rows={3}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            required={noteFor.needsNote === "required"}
-            autoFocus
+      <div className="md:flex md:gap-6">
+        {item.content.kind === "post" && item.content.picture && (
+          <PostPicture
+            id={item.id} picture={item.content.picture} version={item.fingerprint}
+            fileName={`${item.channel}-${item.scheduledFor.slice(0, 10)}.jpg`}
           />
-          <div className="flex gap-2">
-            <button type="submit" disabled={busy} className={`min-h-11 rounded-lg px-3 py-2 text-sm font-medium ${TONE[noteFor.tone]}`}>
-              {noteFor.label}
+        )}
+        <div className="min-w-0 flex-1 wrap-anywhere md:flex md:flex-col">
+          {p.title && <h2 className="mt-3 text-sm font-semibold text-neutral-100">{p.title}</h2>}
+          <p className="mt-2 whitespace-pre-wrap md:first:mt-3 text-sm text-neutral-200">{p.body}</p>
+          {p.extra && <p className="mt-2 text-xs text-neutral-500">{p.extra}</p>}
+
+          <p className="mt-3 text-xs text-neutral-500">
+            {item.agent} agent · revision {item.revision}
+            {item.media.length > 0 && ` · ${item.media.length} media`}
+          </p>
+          {item.status === "revising" && item.editNote && (
+            <p className="mt-2 rounded bg-sky-500/10 p-2 text-xs text-sky-200">The writer is redoing this from your note: “{item.editNote}”</p>
+          )}
+          {item.status === "handed_off" && !item.lastError && (
+            <p className="mt-2 rounded bg-violet-500/10 p-2 text-xs text-violet-200">Your turn: post, send or set this up yourself, then press Mark posted.</p>
+          )}
+          {item.status === "handed_off" && (
+            <button
+              type="button"
+              onClick={() => void copy()}
+              className={`mt-2 min-h-11 self-start rounded-lg px-3 py-2 text-sm font-medium ${TONE.neutral}`}
+            >
+              <span aria-live="polite">{copied ? "Copied" : (COPY_LABEL[item.kind] ?? "Copy post")}</span>
             </button>
-            <button type="button" disabled={busy} onClick={() => setNoteFor(null)} className={`min-h-11 rounded-lg px-3 py-2 text-sm ${TONE.neutral}`}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      ) : (
-        actions.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {actions.map((a) => (
-              <button
-                key={a.to}
-                disabled={busy}
-                onClick={() => (a.needsNote ? setNoteFor(a) : void run(a))}
-                className={`min-h-11 flex-1 rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-50 ${TONE[a.tone]}`}
-              >
-                {a.label}
-              </button>
-            ))}
-          </div>
-        )
-      )}
-      {error && <p className="mt-2 text-xs text-red-300" role="alert">{error}</p>}
+          )}
+          {item.lastError && (
+            <p className="mt-2 rounded bg-amber-500/10 p-2 text-xs text-amber-200">
+              {item.status === "failed" ? "Couldn't post: " : ""}{item.lastError}
+            </p>
+          )}
+          {item.status === "posted" && item.externalUrl && (
+            <a href={item.externalUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 self-start items-center text-sm text-emerald-300 underline">View post</a>
+          )}
+          {item.status === "rejected" && item.rejectReason && (
+            <p className="mt-2 text-xs text-neutral-500">Rejected: {item.rejectReason}</p>
+          )}
+
+          {noteFor ? (
+            <form
+              className="mt-3 space-y-2"
+              onSubmit={(e) => { e.preventDefault(); void run(noteFor, note); }}
+            >
+              <label className="block text-xs text-neutral-400" htmlFor={`note-${item.id}`}>
+                {noteFor.needsNote === "required" ? "What should change?" : "Reason (optional)"}
+              </label>
+              <textarea
+                id={`note-${item.id}`}
+                className="w-full rounded-lg border border-neutral-700 bg-neutral-950 p-2 text-base text-neutral-100 sm:text-sm"
+                rows={3}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                required={noteFor.needsNote === "required"}
+                autoFocus
+              />
+              <div className="flex gap-2">
+                <button type="submit" disabled={busy} className={`min-h-11 rounded-lg px-3 py-2 text-sm font-medium ${TONE[noteFor.tone]}`}>
+                  {noteFor.label}
+                </button>
+                <button type="button" disabled={busy} onClick={() => setNoteFor(null)} className={`min-h-11 rounded-lg px-3 py-2 text-sm ${TONE.neutral}`}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : (
+            actions.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-4 md:mt-auto">
+                {actions.map((a) => (
+                  <button
+                    key={a.to}
+                    disabled={busy}
+                    onClick={() => (a.needsNote ? setNoteFor(a) : void run(a))}
+                    className={`min-h-11 flex-1 rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-50 ${TONE[a.tone]}`}
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            )
+          )}
+          {error && <p className="mt-2 text-xs text-red-300" role="alert">{error}</p>}
+        </div>
+      </div>
     </article>
   );
 }
