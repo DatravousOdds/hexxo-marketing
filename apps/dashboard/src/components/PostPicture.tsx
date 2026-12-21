@@ -30,8 +30,8 @@ export function PostPicture({ id, picture, version, fileName }: Props) {
   const alt = [picture.headline, picture.subline, ...(picture.points ?? [])].filter(Boolean).join(". ");
 
   return (
-    <figure className="mt-3">
-      <div className="aspect-[4/5] w-full max-w-sm overflow-hidden rounded-lg bg-neutral-800" aria-busy={!src && !failed}>
+    <figure className="mt-3 max-w-sm md:w-2/5 md:shrink-0">
+      <div className="aspect-[4/5] w-full overflow-hidden rounded-lg bg-neutral-800" aria-busy={!src && !failed}>
         {src && <img src={src} alt={alt} className="h-full w-full object-cover" />}
       </div>
       {failed ? (

@@ -51,7 +51,7 @@ export default function App() {
   const visible = items?.filter((i) => active.match(i.status)) ?? [];
 
   return (
-    <main className="mx-auto min-h-screen max-w-2xl bg-neutral-950 px-4 py-6 text-neutral-100">
+    <main className="mx-auto min-h-screen max-w-2xl md:max-w-5xl bg-neutral-950 px-4 py-6 text-neutral-100">
       <header className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold">{APP_NAME}</h1>
