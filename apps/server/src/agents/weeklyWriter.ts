@@ -37,13 +37,13 @@ export async function newsletterToDraft(store: QueueStore, now: Date, timeZone: 
 }
 
 /** What the server has, to run the writers. */
-export type WriterSetup = { supabase: boolean; claudeKey: boolean; storeSettings: boolean; resendKey: boolean; storeKey: boolean; online: boolean };
+export type WriterSetup = { supabase: boolean; claudeKey: boolean; storeSettings: boolean; postalAddress: boolean; resendKey: boolean; storeKey: boolean; online: boolean };
 
 /**
  * Which writers are on, for the dashboard and the start-up log. One that's off names the
  * missing settings and where to add them, so you don't have to dig through Render's logs.
  */
-export function writerStatus({ supabase, claudeKey, storeSettings, resendKey, storeKey, online }: WriterSetup): WriterLine[] {
+export function writerStatus({ supabase, claudeKey, storeSettings, postalAddress, resendKey, storeKey, online }: WriterSetup): WriterLine[] {
   if (!supabase) {
     const detail = "Runs only when the queue is saved in Supabase.";
     return ["Posts", "Videos", "Guides", "Newsletter", "Newsletter list", "Email pings"].map((name) => ({ name, on: false, detail }));
@@ -60,11 +60,11 @@ export function writerStatus({ supabase, claudeKey, storeSettings, resendKey, st
     claudeKey
       ? { name: "Guides", on: true, detail: "Writes one guide for your site every Sunday." }
       : { name: "Guides", on: false, detail: add("ANTHROPIC_API_KEY") },
-    claudeKey && storeSettings
+    claudeKey && storeSettings && postalAddress
       ? { name: "Newsletter", on: true, detail: `Writes ${SEND_DAY}'s newsletter every ${WRITE_DAY}.` }
-      : { name: "Newsletter", on: false, detail: add(!claudeKey && "ANTHROPIC_API_KEY", !storeSettings && "STORE_FIREBASE_PROJECT_ID", !storeSettings && "STORE_FIREBASE_API_KEY") },
+      : { name: "Newsletter", on: false, detail: add(!claudeKey && "ANTHROPIC_API_KEY", !storeSettings && "STORE_FIREBASE_PROJECT_ID", !storeSettings && "STORE_FIREBASE_API_KEY", !postalAddress && "EMAIL_POSTAL_ADDRESS") },
     storeKey && resendKey
-      ? { name: "Newsletter list", on: true, detail: "Copies customers with the newsletter on into your Resend list every hour." }
+      ? { name: "Newsletter list", on: true, detail: "Copies customers who opted in to emails into your Resend list every hour." }
       : { name: "Newsletter list", on: false, detail: add(!storeKey && "STORE_FIREBASE_SERVICE_ACCOUNT", !resendKey && "RESEND_API_KEY") },
     resendKey
       ? { name: "Email pings", on: true, detail: "Emails you when drafts are ready, when a post needs you, and if one goes wrong." }

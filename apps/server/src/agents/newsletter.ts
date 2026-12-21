@@ -6,6 +6,7 @@ import type { QueueStore } from "../store/queueStore.js";
 import { BRIEF, addDays, localTime, trackedLink } from "./social.js";
 import type { Listing, weeklyHighlights } from "./storeListings.js";
 import { UNSUBSCRIBE_LINK } from "../publish/email.js";
+import { hasIntro, money, newsletterHtml, title, withWords } from "./newsletterHtml.js";
 
 // shortcut: one send time for every business; move it into business.json when a business needs another.
 export const SEND_DAY: (typeof DAYS)[number] = "Thursday";
@@ -30,20 +31,11 @@ export function newsletterWeek(now: Date, timeZone: string): string {
   return addDays(sendDate, -sendDay);
 }
 
-const money = (dollars: number) => `$${dollars.toLocaleString("en-US")}`;
-// Sellers often put the brand in the name already ("Supreme Cherries Tee"); don't say it twice.
-const title = (l: Listing) =>
-  l.brand && !l.name.toLowerCase().includes(l.brand.toLowerCase()) ? `${l.brand} ${l.name}` : l.name;
 const details = (l: Listing) => [
   l.size && `Size ${l.size}`,
   l.condition,
   l.originalPrice !== null && l.price < l.originalPrice ? `${money(l.price)} (retail ${money(l.originalPrice)})` : money(l.price),
 ].filter(Boolean).join(" · ");
-
-// Product names are typed by sellers, so everything going into the HTML is escaped: a name can't add a link or a script.
-export const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-const introHtml = (intro: string) => intro.trim().split(/\n\s*\n/).map((p) => `<p>${escape(p)}</p>`);
 
 // Every newsletter has this section first, so it marks where the words end and the store's products begin.
 const FIRST_SECTION = "Just dropped";
@@ -51,44 +43,25 @@ const textProducts = (text: string) => text.indexOf(`\n\n${FIRST_SECTION.toUpper
 
 /** The newsletter's opening words, without the product list. Null for an email that isn't a newsletter. */
 export const introOf = ({ text, html }: { text: string; html: string }): string | null =>
-  textProducts(text) > 0 && html.includes("<h2>") ? text.slice(0, textProducts(text)) : null;
+  textProducts(text) > 0 && hasIntro(html) ? text.slice(0, textProducts(text)) : null;
 
-/** The same newsletter with new opening words. The products stay exactly as the store gave them. */
-export const withIntro = <T extends { text: string; html: string }>(email: T, intro: string): T => ({
+/** The same newsletter with new opening words, and its own preheader. The products stay exactly as the store gave them. */
+export const withIntro = <T extends { text: string; html: string; preheader: string }>(email: T, intro: string): T => ({
   ...email,
   text: intro.trim() + email.text.slice(textProducts(email.text)),
-  html: [...introHtml(intro), email.html.slice(email.html.indexOf("<h2>"))].join("\n"),
+  html: withWords(email.html, { intro, preheader: email.preheader }),
 });
 
-/** The email in both forms. The plain one is what the dashboard's Copy email button gives you. */
-function render(intro: string, sections: Array<[string, Listing[]]>, link: (url: string) => string, website: string) {
-  const shopAll = link(website);
-  const shown = sections.filter(([, items]) => items.length > 0);
-
-  const text = [
+/** The email as plain text, for mail apps that don't show HTML. It's also what the dashboard shows, and what its Copy email button gives you. */
+function plainText(intro: string, sections: Array<[string, Listing[]]>, link: (url: string) => string, website: string, postalAddress: string) {
+  return [
     intro.trim(),
-    ...shown.map(([heading, items]) =>
+    ...sections.filter(([, items]) => items.length > 0).map(([heading, items]) =>
       [heading.toUpperCase(), ...items.map((l) => `${title(l)}\n${details(l)}\n${link(l.url)}`)].join("\n\n")),
-    `See everything: ${shopAll}`,
+    `See everything: ${link(website)}`,
+    postalAddress,
     `Unsubscribe: ${UNSUBSCRIBE_LINK}`,
   ].join("\n\n");
-
-  const html = [
-    ...introHtml(intro),
-    ...shown.flatMap(([heading, items]) => [
-      `<h2>${escape(heading)}</h2>`,
-      ...items.map((l) => {
-        const href = escape(link(l.url));
-        const photo = l.image?.startsWith("https://")
-          ? `<a href="${href}"><img src="${escape(l.image)}" alt="${escape(title(l))}" width="240"></a><br>` : "";
-        return `<p>${photo}<a href="${href}">${escape(title(l))}</a><br>${escape(details(l))}</p>`;
-      }),
-    ]),
-    `<p><a href="${escape(shopAll)}">See everything on ${escape(new URL(website).host)}</a></p>`,
-    `<p><a href="${UNSUBSCRIBE_LINK}">Unsubscribe</a></p>`,
-  ].join("\n");
-
-  return { text, html };
 }
 
 /**
@@ -98,7 +71,7 @@ function render(intro: string, sections: Array<[string, Listing[]]>, link: (url:
  */
 export async function draftNewsletter(
   store: QueueStore, client: Anthropic, weekOf: string, business: Business,
-  { justDropped, belowRetail }: ReturnType<typeof weeklyHighlights>,
+  { justDropped, belowRetail }: ReturnType<typeof weeklyHighlights>, postalAddress = process.env.EMAIL_POSTAL_ADDRESS,
 ) {
   const existing = (await store.list({ weekOf })).filter((i) =>
     i.content.kind === "email" && i.content.segment === SEGMENT && i.status !== "rejected");
@@ -106,6 +79,8 @@ export async function draftNewsletter(
     throw new Error(`The week of ${weekOf} already has a newsletter draft. Reject it to draft again.`);
   }
   if (justDropped.length === 0) return null;
+  // The law (CAN-SPAM) requires a postal address in every marketing email, so none is written without it.
+  if (!postalAddress?.trim()) throw new Error("The newsletter needs your business's mailing address. Add EMAIL_POSTAL_ADDRESS.");
 
   const sendDate = addDays(weekOf, DAYS.indexOf(SEND_DAY) + 1);
   const line = (l: Listing) => `- ${title(l)}: ${details(l)}`;
@@ -141,11 +116,14 @@ export async function draftNewsletter(
   }
   const { subject, preheader, intro } = response.parsed_output;
   const link = (url: string) => trackedLink(url, "newsletter", weekOf, "email");
-  const body = render(intro, [[FIRST_SECTION, justDropped], ["Below retail", belowRetail]], link, business.website);
+  const sections: Array<[string, Listing[]]> = [[FIRST_SECTION, justDropped], ["Below retail", belowRetail]];
+  const { name, website } = business;
 
   const item = await store.addDraft({
     weekOf, agent: "email", channel: "email", scheduledFor: localTime(sendDate, SEND_TIME, business.timezone),
-    content: { kind: "email", subject: subject.trim(), preheader: preheader.trim(), segment: SEGMENT, ...body },
+    content: { kind: "email", subject: subject.trim(), preheader: preheader.trim(), segment: SEGMENT,
+      text: plainText(intro, sections, link, website, postalAddress.trim()),
+      html: newsletterHtml({ preheader: preheader.trim(), intro, sections, link, website, name, postalAddress: postalAddress.trim() }) },
   });
   return { item, usage: response.usage };
 }

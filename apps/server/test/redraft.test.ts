@@ -80,13 +80,12 @@ test("Edit on the newsletter redoes the words and leaves the store's products al
   const store = new MemoryQueueStore();
   const products = "\n\nJUST DROPPED\n\nJordan 4\n$180\nhttps://hexxo.store/abc";
   const { id } = await edited(store, {
-    kind: "email", segment: "newsletter", subject: "Old", preheader: "", text: `Old intro.${products}`, html: "<p>Old intro.</p>\n<h2>Just dropped</h2>\n<p>Jordan 4</p>",
+    kind: "email", segment: "newsletter", subject: "Old", preheader: "", text: `Old intro.${products}`, html: "<!--preheader--><!--/preheader--><!--intro-->Old intro.<!--/intro--><h2>Just dropped</h2><p>Jordan 4</p>",
   }, "Friendlier", "email", "email");
   await redraftWaiting(store, fakeClaude({ subject: "Hey", preheader: "New pairs", intro: "Hi <you>.\n\nLook." }).client, new Map());
-  assert.deepEqual((await store.get(id))!.content, {
-    kind: "email", segment: "newsletter", subject: "Hey", preheader: "New pairs", text: `Hi <you>.\n\nLook.${products}`,
-    html: "<p>Hi &#60;you&#62;.</p>\n<p>Look.</p>\n<h2>Just dropped</h2>\n<p>Jordan 4</p>",
-  });
+  const { html, ...rest } = (await store.get(id))!.content as { html: string };
+  assert.deepEqual(rest, { kind: "email", segment: "newsletter", subject: "Hey", preheader: "New pairs", text: `Hi <you>.\n\nLook.${products}` });
+  assert.match(html, /^<!--preheader-->New pairs<!--\/preheader--><!--intro--><p[^>]*>Hi &#60;you&#62;\.<\/p>\n<p[^>]*>Look\.<\/p><!--\/intro--><h2>Just dropped<\/h2><p>Jordan 4<\/p>$/);
 });
 
 test("Edit on a guide redoes the page and keeps its address", async () => {

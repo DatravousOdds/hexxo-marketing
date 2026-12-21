@@ -78,7 +78,7 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
   }
   const { RESEND_API_KEY } = process.env;
   if (RESEND_API_KEY) email = resendNotifier(RESEND_API_KEY, OWNER_EMAIL, dashboardUrl, APP_NAME);
-  // Keeps the Resend newsletter list matching who has the newsletter switched on in the store.
+  // Keeps the Resend newsletter list matching who opted in on the store.
   if (storeKey && RESEND_API_KEY) newsletterList = startSubscriberSync(storeKey, RESEND_API_KEY, SEGMENT);
   // Supabase only: in memory mode the drafts would vanish on restart but still cost money.
   if (process.env.ANTHROPIC_API_KEY) {
@@ -95,7 +95,7 @@ startRedrafts(store, Boolean(SUPABASE_URL && process.env.ANTHROPIC_API_KEY));
 // Which writers are on, in the log and on the dashboard, so a missing setting is easy to spot.
 const writers = writerStatus({
   supabase: Boolean(SUPABASE_URL), claudeKey: Boolean(process.env.ANTHROPIC_API_KEY),
-  storeSettings: storeSourceFromEnv(BUSINESS.website) !== null, resendKey: Boolean(process.env.RESEND_API_KEY), storeKey: storeKey !== null, online,
+  storeSettings: storeSourceFromEnv(BUSINESS.website) !== null, postalAddress: Boolean(process.env.EMAIL_POSTAL_ADDRESS?.trim()), resendKey: Boolean(process.env.RESEND_API_KEY), storeKey: storeKey !== null, online,
 });
 for (const w of writers) console.log(`${w.name}: ${w.on ? "on" : "off"}. ${w.detail}`);
 // Real posting only with PUBLISH_LIVE=true, and only to networks with a real sender (LinkedIn and Threads once connected, guides, and newsletters).
