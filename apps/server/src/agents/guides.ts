@@ -3,7 +3,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { DAYS, type Business, type Content, type QueueItem } from "@hexxo/shared";
 import type { QueueStore } from "../store/queueStore.js";
-import { escape } from "./newsletter.js";
+import { escape } from "./newsletterHtml.js";
 import { BRIEF, addDays, localTime } from "./social.js";
 
 // shortcut: fixed here, like the newsletter's day. Saturday gives you all week to read it: it's longer than a post.

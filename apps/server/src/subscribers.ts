@@ -6,7 +6,7 @@ import { timeLimitedFetch } from "./timeLimitedFetch.js";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const RESEND = "https://api.resend.com";
-/** How often the Resend list is brought up to date, so a 10:00 newsletter has everyone who switched it on by 9:00. */
+/** How often the Resend list is brought up to date, so a 10:00 newsletter has everyone who opted in by 9:00. */
 export const SYNC_EVERY_MS = 60 * 60_000;
 /** Resend allows 10 calls a second for the whole account. A pause before each call stays well under, leaving room for sends and pings. */
 const RESEND_GAP_MS = 150;
@@ -53,12 +53,17 @@ async function googleToken(account: ServiceAccount, fetchFn: typeof fetch, now: 
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** The emails of every customer who switched the newsletter on in their store settings, lowercased. */
+const isTrue = (fieldPath: string) => ({ fieldFilter: { field: { fieldPath }, op: "EQUAL", value: { booleanValue: true } } });
+
+/**
+ * The emails of every customer who opted in, lowercased. The store's own rule: the newsletter switch in
+ * their settings always wins, and the box they ticked at signup counts only if they never touched the switch.
+ */
 export async function newsletterEmails(
   account: ServiceAccount, fetchFn: typeof fetch = timeLimitedFetch(CALL_TIMEOUT_MS), now = Date.now(),
 ): Promise<Set<string>> {
   const token = await googleToken(account, fetchFn, now);
-  // The store saves the switch as userProfiles/{uid}.appSettings.newsletter, next to the customer's email.
+  // On userProfiles/{uid}, the store saves the switch as appSettings.newsletter and the signup box as notification.
   const res = await fetchFn(
     `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(account.project_id)}/databases/(default)/documents:runQuery`,
     {
@@ -67,8 +72,8 @@ export async function newsletterEmails(
       body: JSON.stringify({
         structuredQuery: {
           from: [{ collectionId: "userProfiles" }],
-          where: { fieldFilter: { field: { fieldPath: "appSettings.newsletter" }, op: "EQUAL", value: { booleanValue: true } } },
-          select: { fields: [{ fieldPath: "email" }] }, // only the email, nothing else about the customer
+          where: { compositeFilter: { op: "OR", filters: [isTrue("appSettings.newsletter"), isTrue("notification")] } },
+          select: { fields: [{ fieldPath: "email" }, { fieldPath: "appSettings.newsletter" }] }, // nothing else about the customer
         },
       }),
     },
@@ -78,20 +83,30 @@ export async function newsletterEmails(
     const reason = ((Array.isArray(body) ? body[0] : body) as { error?: { message?: string } } | null)?.error?.message;
     throw new Error(`Firebase: ${reason ?? `HTTP ${res.status}`}`);
   }
-  const rows = (await res.json()) as Array<{ document?: { fields?: { email?: { stringValue?: string } } }; error?: { message?: string } }>;
+  const rows = (await res.json()) as Array<{
+    document?: { fields?: {
+      email?: { stringValue?: string };
+      appSettings?: { mapValue?: { fields?: { newsletter?: { booleanValue?: boolean } } } };
+    } };
+    error?: { message?: string };
+  }>;
   // A streamed answer that fails partway ends with an error row. The rows before it are only some of the
   // subscribers, and syncing to them would take the rest off the list.
   const broken = rows.find((r) => r.error);
   if (broken) throw new Error(`Firebase stopped partway: ${broken.error?.message ?? "no reason given"}`);
-  const emails = rows.map((r) => r.document?.fields?.email?.stringValue?.trim().toLowerCase() ?? "");
-  return new Set(emails.filter((e) => EMAIL.test(e)));
+  const emails = rows
+    // Ticked the box at signup, then switched the newsletter off: that's a no.
+    .filter((r) => r.document?.fields?.appSettings?.mapValue?.fields?.newsletter?.booleanValue !== false)
+    .map((r) => r.document?.fields?.email?.stringValue?.trim().toLowerCase() ?? "");
+  // The store's test accounts are on example.com. Mail there bounces, which hurts delivery to real customers.
+  return new Set(emails.filter((e) => EMAIL.test(e) && !e.endsWith("@example.com")));
 }
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
- * Makes the Resend list match `emails`: adds anyone missing, and takes off anyone who switched the
- * newsletter off. Someone who unsubscribed through an email stays unsubscribed: Resend keeps that on
+ * Makes the Resend list match `emails`: adds anyone missing, and takes off anyone who isn't
+ * opted in any more. Someone who unsubscribed through an email stays unsubscribed: Resend keeps that on
  * the person, and this never changes it. One person Resend won't take is counted and skipped, so they
  * can't hold up everyone after them.
  */
@@ -117,7 +132,7 @@ export async function syncList(
     after = page.data.at(-1)!.id;
   }
   // An empty answer would take everyone off. A broken setting is far more likely than every customer leaving at once.
-  if (emails.size === 0 && onList.size > 0) throw new Error("The store says no one has the newsletter on, so the Resend list was left as it was.");
+  if (emails.size === 0 && onList.size > 0) throw new Error("The store says no one has opted in, so the Resend list was left as it was.");
 
   let added = 0, removed = 0, failed = 0;
   let reason: string | null = null;
@@ -138,7 +153,7 @@ export async function syncList(
   return { added, removed, failed, reason };
 }
 
-/** Copies the customers with the newsletter on into the Resend list now, then every hour. `problem` is why the last copy went wrong, for the dashboard. */
+/** Copies the customers who opted in into the Resend list now, then every hour. `problem` is why the last copy went wrong, for the dashboard. */
 export function startSubscriberSync(account: ServiceAccount, apiKey: string, listName: string): { problem: () => WriterStatus["problem"] } {
   let problem: WriterStatus["problem"] = null;
   const run = async () => {

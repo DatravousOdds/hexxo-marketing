@@ -18,8 +18,9 @@ test("a missing key is off; a broken one stops the server without showing the ke
   assert.throws(() => serviceAccountFromEnv(JSON.stringify({ project_id: "hexxo-store" })), /isn't a Google service account key/);
 });
 
-test("reads only the emails of customers with the newsletter on, signed in with the read-only key", async () => {
+test("reads only the emails of customers who opted in, signed in with the read-only key", async () => {
   let query: unknown;
+  const newsletter = (booleanValue: boolean) => ({ mapValue: { fields: { newsletter: { booleanValue } } } });
   const fetchFn = (async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === "https://oauth2.googleapis.com/token") {
@@ -37,20 +38,25 @@ test("reads only the emails of customers with the newsletter on, signed in with 
     assert.equal(new Headers(init?.headers).get("authorization"), "Bearer google-token");
     query = JSON.parse(String(init?.body));
     return Response.json([
-      { document: { fields: { email: { stringValue: " Ana@Example.com " } } } },
-      { document: { fields: { email: { stringValue: "ben@example.com" } } } },
+      { document: { fields: { email: { stringValue: " Ana@Example.org " }, appSettings: newsletter(true) } } },
+      { document: { fields: { email: { stringValue: "ben@example.org" } } } },               // ticked the box at signup, never touched the switch
+      { document: { fields: { email: { stringValue: "cy@example.org" }, appSettings: newsletter(false) } } }, // ticked it, then switched it off
+      { document: { fields: { email: { stringValue: "test@example.com" }, appSettings: newsletter(true) } } }, // a store test account
       { document: { fields: {} } },                                      // no email saved
       { document: { fields: { email: { stringValue: "not-an-email" } } } },
       { readTime: "2026-12-11T15:00:00Z" },                              // Firestore's closing row
     ]);
   }) as typeof fetch;
 
-  assert.deepEqual(await newsletterEmails(account, fetchFn, NOW), new Set(["ana@example.com", "ben@example.com"]));
+  assert.deepEqual(await newsletterEmails(account, fetchFn, NOW), new Set(["ana@example.org", "ben@example.org"]));
   assert.deepEqual(query, {
     structuredQuery: {
       from: [{ collectionId: "userProfiles" }],
-      where: { fieldFilter: { field: { fieldPath: "appSettings.newsletter" }, op: "EQUAL", value: { booleanValue: true } } },
-      select: { fields: [{ fieldPath: "email" }] },
+      where: { compositeFilter: { op: "OR", filters: [
+        { fieldFilter: { field: { fieldPath: "appSettings.newsletter" }, op: "EQUAL", value: { booleanValue: true } } },
+        { fieldFilter: { field: { fieldPath: "notification" }, op: "EQUAL", value: { booleanValue: true } } },
+      ] } },
+      select: { fields: [{ fieldPath: "email" }, { fieldPath: "appSettings.newsletter" }] },
     },
   });
 });

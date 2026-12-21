@@ -36,7 +36,10 @@ services:
       # Who newsletters come from, on your verified domain, like: Hexxo <news@hexxo.store>
       - key: EMAIL_FROM
         sync: false
-      # Read-only Google key (Cloud Datastore Viewer) for the store's Firebase: who has the newsletter on.
+      # Your business's mailing address, shown at the bottom of newsletters (the law requires one).
+      - key: EMAIL_POSTAL_ADDRESS
+        sync: false
+      # Read-only Google key (Cloud Datastore Viewer) for the store's Firebase: who opted in to emails.
       - key: STORE_FIREBASE_SERVICE_ACCOUNT
         sync: false
       # Your Meta app's Threads ID and secret (Threads use case), so you can connect Threads from the dashboard.

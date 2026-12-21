@@ -74,7 +74,7 @@ test("posts or another email that week don't stop the newsletter", async () => {
   assert.equal(await newsletterToDraft(store, wednesdayMorning, FORT_WORTH), "2026-11-29");
 });
 
-const setUp = { supabase: true, claudeKey: true, storeSettings: true, resendKey: true, storeKey: true, online: true };
+const setUp = { supabase: true, claudeKey: true, storeSettings: true, postalAddress: true, resendKey: true, storeKey: true, online: true };
 const shown = (setup: typeof setUp) => writerStatus(setup).map((w) => `${w.name}: ${w.on ? "on" : "off"}. ${w.detail}`);
 const newsletterLine = (setup: typeof setUp) => shown(setup).find((line) => line.startsWith("Newsletter:"));
 
@@ -84,7 +84,7 @@ test("with everything set, everything is on and says what it does", () => {
     "Videos: on. Writes next week's 2 video scripts every Sunday.",
     "Guides: on. Writes one guide for your site every Sunday.",
     "Newsletter: on. Writes Thursday's newsletter every Wednesday.",
-    "Newsletter list: on. Copies customers with the newsletter on into your Resend list every hour.",
+    "Newsletter list: on. Copies customers who opted in to emails into your Resend list every hour.",
     "Email pings: on. Emails you when drafts are ready, when a post needs you, and if one goes wrong.",
   ]);
 });
@@ -92,6 +92,7 @@ test("with everything set, everything is on and says what it does", () => {
 test("online without the store settings, the newsletter is off and says what to add in Render", () => {
   assert.deepEqual(newsletterLine({ ...setUp, storeSettings: false }),
     "Newsletter: off. Add STORE_FIREBASE_PROJECT_ID and STORE_FIREBASE_API_KEY in Render > Environment to turn it on.");
+  assert.equal(newsletterLine({ ...setUp, postalAddress: false }), "Newsletter: off. Add EMAIL_POSTAL_ADDRESS in Render > Environment to turn it on.");
 });
 
 test("on your machine without any keys, everything is off and names every missing setting", () => {
@@ -138,6 +139,8 @@ test("on Sunday it writes the posts, the video scripts and a guide, emails you o
 
 test("on Wednesday it writes the newsletter from the store and emails you once", async (t) => {
   t.mock.method(console, "log", () => {});
+  process.env.EMAIL_POSTAL_ADDRESS = "1 Main St";
+  t.after(() => { delete process.env.EMAIL_POSTAL_ADDRESS; });
   // The store's one new listing, as Firestore returns it.
   t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify([{ document: {
     name: "projects/p/databases/(default)/documents/listings/abc",

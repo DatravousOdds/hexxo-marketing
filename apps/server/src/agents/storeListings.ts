@@ -27,7 +27,7 @@ export function storeSourceFromEnv(website: string): StoreSource | null {
 // It needs them all, not a sample: Firestore can't compare two fields, so "below retail" is found here.
 const MAX_LISTINGS = 500;
 const STORE_TIMEOUT_MS = 15_000;
-const JUST_DROPPED = 8;
+const JUST_DROPPED = 9; // full rows in the newsletter's three-across grid, like the 6 below
 const BELOW_RETAIL = 6;
 
 // Firestore's REST API wraps each value in its type, like { stringValue: "Nike" }.
