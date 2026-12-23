@@ -6,6 +6,7 @@ import type { QueueStore } from "../store/queueStore.js";
 import { draftSocialWeek, nextSunday } from "./social.js";
 import { draftNewsletter, newsletterWeek, SEGMENT, SEND_DAY, WRITE_DAY } from "./newsletter.js";
 import { activeListings, weeklyHighlights, type StoreSource } from "./storeListings.js";
+import type { SmallPhoto } from "./newsletterPhotos.js";
 import { draftVideoWeek, VIDEO_DAYS } from "./videos.js";
 import { draftGuide } from "./guides.js";
 
@@ -91,7 +92,7 @@ export function problemText(e: unknown): string {
  * tries, so a problem with one (Claude, Supabase, the store) never stops the others.
  */
 export async function writeDueDrafts(
-  store: QueueStore, client: Anthropic, storeSource: StoreSource | null, notify: Notify | null, now: Date,
+  store: QueueStore, client: Anthropic, storeSource: StoreSource | null, notify: Notify | null, now: Date, smallPhoto?: SmallPhoto,
 ): Promise<Outcomes> {
   const ready: string[] = [];
   const outcomes: Outcomes = {};
@@ -137,7 +138,7 @@ export async function writeDueDrafts(
     const weekOf = storeSource && (await newsletterToDraft(store, now, BUSINESS.timezone));
     if (storeSource && weekOf) {
       const highlights = weeklyHighlights(await activeListings(storeSource, now), now);
-      const result = await draftNewsletter(store, client, weekOf, BUSINESS, highlights);
+      const result = await draftNewsletter(store, client, weekOf, BUSINESS, highlights, undefined, smallPhoto);
       // With nothing new, it looks again next hour, so something listed later on Wednesday still makes it.
       console.log(result
         ? `Newsletter: the draft for ${result.item.scheduledFor} is waiting for you`
@@ -167,12 +168,14 @@ export function remember(problems: Map<string, Problem>, outcomes: Outcomes, now
  * server that was off at midnight still writes once it's back on the day.
  */
 // shortcut: failures are kept in memory, so a restart (like a deploy) clears them; save them in Supabase if that matters.
-export function startWeeklyWriter(store: QueueStore, storeSource: StoreSource | null, notify: Notify | null): () => ReadonlyMap<string, Problem> {
+export function startWeeklyWriter(
+  store: QueueStore, storeSource: StoreSource | null, notify: Notify | null, smallPhoto?: SmallPhoto,
+): () => ReadonlyMap<string, Problem> {
   const client = new Anthropic();
   const problems = new Map<string, Problem>();
   const run = async () => {
     const now = new Date();
-    remember(problems, await writeDueDrafts(store, client, storeSource, notify, now), now);
+    remember(problems, await writeDueDrafts(store, client, storeSource, notify, now, smallPhoto), now);
     setTimeout(run, WRITER_CHECK_MS);
   };
   void run();
