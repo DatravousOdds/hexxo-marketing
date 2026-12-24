@@ -99,6 +99,24 @@ test("a seller-typed name can't add HTML to the email, and only https photos are
   assert.match(html, /&#60;a href=&#34;https:\/\/evil\.test&#34;&#62;Free/);
 });
 
+test("each https photo is swapped for its small copy, and only after Claude has written", async () => {
+  const asked: string[] = [];
+  const smallPhoto = async (src: string) => (asked.push(src), src.replace("https://img/", "https://small/"));
+  const highlights = {
+    justDropped: [listing("bred"), listing("odd", { image: "http://img/odd.jpg" })],
+    belowRetail: [listing("lou", { price: 100, originalPrice: 200 })],
+  };
+  const refusing = { beta: { messages: { parse: async () => ({ stop_reason: "refusal", parsed_output: null }) } } } as unknown as Anthropic;
+  await assert.rejects(draftNewsletter(new MemoryQueueStore(), refusing, "2026-11-29", hexxo, highlights, ADDRESS, smallPhoto));
+  assert.deepEqual(asked, []); // a failed draft uploads nothing
+
+  const result = await draftNewsletter(new MemoryQueueStore(), fakeClaude().client, "2026-11-29", hexxo, highlights, ADDRESS, smallPhoto);
+  assert.deepEqual(asked, ["https://img/bred.jpg", "https://img/lou.jpg"]);
+  const { html } = result!.item.content as { html: string };
+  assert.match(html, /<img src="https:\/\/small\/bred\.jpg"[\s\S]*<img src="https:\/\/small\/lou\.jpg"/);
+  assert.doesNotMatch(html, /https:\/\/img\//);
+});
+
 test("no mailing address: no newsletter, and no Claude call to pay for", async () => {
   const { client, requests } = fakeClaude();
   await assert.rejects(draftNewsletter(new MemoryQueueStore(), client, "2026-11-29", hexxo, { justDropped: [listing("bred")], belowRetail: [] }, " "),

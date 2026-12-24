@@ -9,6 +9,7 @@ import { queueRouter } from "./routes/queue.js";
 import { seed } from "./seed.js";
 import { startScheduler } from "./publish/scheduler.js";
 import { startWeeklyWriter, writerStatus } from "./agents/weeklyWriter.js";
+import { supabasePhotos } from "./agents/newsletterPhotos.js";
 import { startRedrafts } from "./agents/redraft.js";
 import { storeSourceFromEnv } from "./agents/storeListings.js";
 import { resendNotifier } from "./notify.js";
@@ -82,7 +83,8 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
   if (storeKey && RESEND_API_KEY) newsletterList = startSubscriberSync(storeKey, RESEND_API_KEY, SEGMENT);
   // Supabase only: in memory mode the drafts would vanish on restart but still cost money.
   if (process.env.ANTHROPIC_API_KEY) {
-    lastProblems = startWeeklyWriter(store, storeSourceFromEnv(BUSINESS.website), email?.notify ?? null);
+    const smallPhoto = supabasePhotos(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+    lastProblems = startWeeklyWriter(store, storeSourceFromEnv(BUSINESS.website), email?.notify ?? null, smallPhoto);
   }
 } else {
   const memory = new MemoryQueueStore();

@@ -7,6 +7,7 @@ import { BRIEF, addDays, localTime, trackedLink } from "./social.js";
 import type { Listing, weeklyHighlights } from "./storeListings.js";
 import { UNSUBSCRIBE_LINK } from "../publish/email.js";
 import { hasIntro, money, newsletterHtml, title, withWords } from "./newsletterHtml.js";
+import type { SmallPhoto } from "./newsletterPhotos.js";
 
 // shortcut: one send time for every business; move it into business.json when a business needs another.
 export const SEND_DAY: (typeof DAYS)[number] = "Thursday";
@@ -68,10 +69,12 @@ function plainText(intro: string, sections: Array<[string, Listing[]]>, link: (u
  * Writes the week's newsletter and saves it as one pending email for Thursday 10:00,
  * which goes out through Resend once you approve it (or comes to you to send, if Resend isn't set up).
  * Returns null without calling Claude when nothing was listed this week: the same markdowns every week isn't news.
+ * `smallPhoto` swaps each product photo for a small copy; left out, the email uses the store's full-size photos.
  */
 export async function draftNewsletter(
   store: QueueStore, client: Anthropic, weekOf: string, business: Business,
   { justDropped, belowRetail }: ReturnType<typeof weeklyHighlights>, postalAddress = process.env.EMAIL_POSTAL_ADDRESS,
+  smallPhoto: SmallPhoto = async (src) => src,
 ) {
   const existing = (await store.list({ weekOf })).filter((i) =>
     i.content.kind === "email" && i.content.segment === SEGMENT && i.status !== "rejected");
@@ -116,7 +119,14 @@ export async function draftNewsletter(
   }
   const { subject, preheader, intro } = response.parsed_output;
   const link = (url: string) => trackedLink(url, "newsletter", weekOf, "email");
-  const sections: Array<[string, Listing[]]> = [[FIRST_SECTION, justDropped], ["Below retail", belowRetail]];
+  // Only once Claude has written, so a failed draft uploads nothing. One at a time: shrinking a
+  // full-size photo takes a lot of memory, and the server has little to spare.
+  const smaller = async (items: Listing[]) => {
+    const out: Listing[] = [];
+    for (const l of items) out.push(l.image?.startsWith("https://") ? { ...l, image: await smallPhoto(l.image) } : l);
+    return out;
+  };
+  const sections: Array<[string, Listing[]]> = [[FIRST_SECTION, await smaller(justDropped)], ["Below retail", await smaller(belowRetail)]];
   const { name, website } = business;
 
   const item = await store.addDraft({

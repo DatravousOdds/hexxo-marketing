@@ -4,6 +4,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { BUSINESS } from "@hexxo/shared";
 import { SupabaseQueueStore } from "../store/supabaseStore.js";
 import { draftNewsletter, newsletterWeek } from "./newsletter.js";
+import { supabasePhotos } from "./newsletterPhotos.js";
 import { activeListings, storeSourceFromEnv, weeklyHighlights } from "./storeListings.js";
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
@@ -19,7 +20,7 @@ console.log(`Drafting the newsletter for the week of ${weekOf}...`);
 try {
   const highlights = weeklyHighlights(await activeListings(source, now), now);
   const store = new SupabaseQueueStore(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-  const result = await draftNewsletter(store, new Anthropic(), weekOf, BUSINESS, highlights);
+  const result = await draftNewsletter(store, new Anthropic(), weekOf, BUSINESS, highlights, undefined, supabasePhotos(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY));
   if (!result) {
     console.log("Nothing new was listed this week, so there's no newsletter.");
   } else {
