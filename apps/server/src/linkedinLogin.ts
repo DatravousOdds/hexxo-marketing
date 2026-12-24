@@ -68,7 +68,12 @@ export function linkedinLogin(
     const until = pending.get(state);
     pending.delete(state); // each one works once
     if (until === undefined || until < now()) throw new Error("LinkedIn: this connect link is old or wasn't started here. Click Connect again.");
-    if (typeof query.code !== "string") throw new Error("LinkedIn: you didn't allow access, so nothing was connected.");
+    if (typeof query.code !== "string") {
+      // Pressing Cancel comes back as user_cancelled_login or user_cancelled_authorize. Any other error is LinkedIn saying no.
+      const refused = typeof query.error === "string" && !query.error.startsWith("user_cancelled");
+      if (refused) throw new Error(`LinkedIn refused to connect: ${typeof query.error_description === "string" ? query.error_description : query.error}`);
+      throw new Error("LinkedIn: you didn't allow access, so nothing was connected.");
+    }
 
     const res = await fetchFn("https://www.linkedin.com/oauth/v2/accessToken", {
       method: "POST",
