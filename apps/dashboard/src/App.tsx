@@ -2,15 +2,18 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { APP_NAME, type QueueItem, type Status, type WriterStatus } from "@hexxo/shared";
 import { fetchQueue, fetchStatus, moveItem } from "./api";
 import { supabase } from "./auth";
+import { FounderStory } from "./components/FounderStory";
 import { QueueCard } from "./components/QueueCard";
 import { Writers } from "./components/Writers";
 
-type Tab = "review" | "approved" | "all";
-const TABS: { id: Tab; label: string; match: (s: Status) => boolean }[] = [
+type QueueTab = "review" | "approved" | "all";
+type Tab = QueueTab | "story";
+const TABS: { id: QueueTab; label: string; match: (s: Status) => boolean }[] = [
   { id: "review", label: "To review", match: (s) => s === "pending" || s === "failed" || s === "revising" },
   { id: "approved", label: "Approved", match: (s) => s === "approved" || s === "handed_off" },
   { id: "all", label: "All", match: () => true },
 ];
+const NAV: { id: Tab; label: string }[] = [...TABS, { id: "story", label: "Founder story" }];
 
 export default function App() {
   const [items, setItems] = useState<QueueItem[] | null>(null);
@@ -47,8 +50,8 @@ export default function App() {
     () => Object.fromEntries(TABS.map((t) => [t.id, items?.filter((i) => t.match(i.status)).length ?? 0])),
     [items],
   );
-  const active = TABS.find((t) => t.id === tab)!;
-  const visible = items?.filter((i) => active.match(i.status)) ?? [];
+  const active = TABS.find((t) => t.id === tab);
+  const visible = active ? items?.filter((i) => active.match(i.status)) ?? [] : [];
 
   return (
     <main className="mx-auto min-h-screen max-w-2xl md:max-w-5xl bg-neutral-950 px-4 py-6 text-neutral-100">
@@ -69,20 +72,21 @@ export default function App() {
 
       {writers && <Writers writers={writers} />}
 
-      <nav className="mt-5 flex gap-1 rounded-lg bg-neutral-900 p-1" aria-label="Queue filter">
-        {TABS.map((t) => (
+      {/* Wraps on phones: four tabs don't fit in one row at 360px. */}
+      <nav className="mt-5 flex flex-wrap gap-1 rounded-lg bg-neutral-900 p-1" aria-label="Views">
+        {NAV.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
             aria-pressed={tab === t.id}
             className={`min-h-11 flex-1 whitespace-nowrap rounded-md px-2 py-2 text-sm ${tab === t.id ? "bg-neutral-800 font-medium text-neutral-100" : "text-neutral-400"}`}
           >
-            {t.label} <span className="text-neutral-500">{counts[t.id]}</span>
+            {t.label}{t.id in counts && <> <span className="text-neutral-500">{counts[t.id]}</span></>}
           </button>
         ))}
       </nav>
 
-      <section className="mt-4 space-y-3">
+      {tab === "story" ? <FounderStory /> : <section className="mt-4 space-y-3">
         {error && (
           <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-300" role="alert">
             Couldn't load the queue: {error}{" "}
@@ -96,7 +100,7 @@ export default function App() {
           </p>
         )}
         {visible.map((item) => <QueueCard key={item.id} item={item} onMove={onMove} />)}
-      </section>
+      </section>}
     </main>
   );
 }
