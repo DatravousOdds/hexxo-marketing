@@ -5,8 +5,22 @@ import { z } from "zod";
 import { CAPTION_LIMITS, DAYS, LAYOUTS, THEMES, type Business, type PictureSchema, type QueueItem } from "@hexxo/shared";
 import type { QueueStore } from "../store/queueStore.js";
 
-/** What the writers know about the business. Edit socialBrief.md to change it; no code change needed. */
-export const BRIEF = readFileSync(new URL("./socialBrief.md", import.meta.url), "utf8");
+// Voice and rules, which are yours to decide. What's true right now comes from the store's facts instead.
+const BRIEF = readFileSync(new URL("./socialBrief.md", import.meta.url), "utf8");
+
+/**
+ * What every writer is told: socialBrief.md with the business's facts filled in. `from` is the first
+ * day (YYYY-MM-DD) the draft could go out: anything that ends before it is left out. A week's posts share
+ * one request, so a promotion ending midweek stays in, with its last day, for the posts up to then.
+ */
+export async function briefFor(store: QueueStore, from: string): Promise<string> {
+  const facts = (await store.facts()).filter((f) => f.lastDay === null || f.lastDay >= from);
+  // With nothing to go on, Claude would have to make things up.
+  if (facts.length === 0) throw new Error("There are no current facts about the business. Add some to business_facts in Supabase.");
+  const lines = facts.map((f) =>
+    `- ${f.fact}${f.lastDay ? ` (Last day: ${f.lastDay}. Never mention this in anything that goes out after that day.)` : ""}`);
+  return BRIEF.replace("{{facts}}", () => lines.join("\n")); // a function, so a "$" in a fact stays as typed
+}
 
 /**
  * Room the link takes in a post, plus the blank lines around the hashtags. X counts any
@@ -118,7 +132,7 @@ export async function draftSocialWeek(store: QueueStore, client: Anthropic, week
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default", // if this model declines, the API retries on a fallback model in the same call
     output_config: { effort: "medium", format: betaZodOutputFormat(PostsSchema) },
-    system: BRIEF,
+    system: await briefFor(store, addDays(weekOf, 1)),
     messages: [{
       role: "user",
       content: [

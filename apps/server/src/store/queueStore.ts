@@ -11,6 +11,9 @@ export type AuditEntry = {
   note: string | null;
 };
 
+/** Something true about the business. `lastDay` (YYYY-MM-DD) is the last day it's true; null means it has no end. */
+export type Fact = { fact: string; lastDay: string | null };
+
 /** Why a transition was refused. Routes turn these into HTTP status codes. */
 export class TransitionError extends Error {
   constructor(public readonly code: "not_found" | "not_allowed" | "note_required", message: string) {
@@ -44,4 +47,6 @@ export interface QueueStore {
   /** Moves an item to a new status if TRANSITIONS allows it for this actor. */
   transition(id: string, to: Status, by: Actor, details?: TransitionDetails): Promise<QueueItem>;
   audit(itemId: string): Promise<AuditEntry[]>;
+  /** Everything on file about the business, ended promotions included. Writers go through briefFor, which drops those. */
+  facts(): Promise<Fact[]>;
 }

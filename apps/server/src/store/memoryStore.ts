@@ -1,6 +1,6 @@
 import type { Actor, Kind, QueueItem, Status } from "@hexxo/shared";
 import {
-  TransitionError, type AuditEntry, type QueueStore, type TransitionDetails,
+  TransitionError, type AuditEntry, type Fact, type QueueStore, type TransitionDetails,
 } from "./queueStore.js";
 import { applyTransition, newItem } from "./itemRules.js";
 
@@ -8,6 +8,8 @@ import { applyTransition, newItem } from "./itemRules.js";
 export class MemoryQueueStore implements QueueStore {
   private items = new Map<string, QueueItem>();
   private log: AuditEntry[] = [];
+
+  constructor(private savedFacts: Fact[] = [{ fact: "A resale marketplace for sneakers.", lastDay: null }]) {}
 
   async addDraft(input: unknown): Promise<QueueItem> {
     const item = await newItem(input);
@@ -46,5 +48,9 @@ export class MemoryQueueStore implements QueueStore {
 
   async audit(itemId: string): Promise<AuditEntry[]> {
     return this.log.filter((e) => e.itemId === itemId).map((e) => ({ ...e }));
+  }
+
+  async facts(): Promise<Fact[]> {
+    return structuredClone(this.savedFacts);
   }
 }

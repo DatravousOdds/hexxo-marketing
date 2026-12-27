@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Actor, Kind, QueueItem, Status } from "@hexxo/shared";
 import {
-  TransitionError, type AuditEntry, type QueueStore, type TransitionDetails,
+  TransitionError, type AuditEntry, type Fact, type QueueStore, type TransitionDetails,
 } from "./queueStore.js";
 import { applyTransition, newItem } from "./itemRules.js";
 import { SUPABASE_TIMEOUT_MS, timeLimitedFetch } from "../timeLimitedFetch.js";
@@ -115,5 +115,10 @@ export class SupabaseQueueStore implements QueueStore {
       itemId: r.item_id, action: r.action, fromStatus: r.from_status, toStatus: r.to_status,
       fingerprint: r.fingerprint, actor: r.actor, at: r.at, note: r.note,
     }));
+  }
+
+  async facts(): Promise<Fact[]> {
+    const rows = must(await this.db.from("business_facts").select("fact, last_day").order("id"));
+    return rows.map((r) => ({ fact: r.fact, lastDay: r.last_day }));
   }
 }

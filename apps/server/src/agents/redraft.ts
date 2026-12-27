@@ -6,7 +6,7 @@ import { TransitionError, type QueueStore, type TransitionDetails } from "../sto
 import { redraftOf } from "../store/itemRules.js";
 import { GuideSchema, guideContent, guideRules } from "./guides.js";
 import { introOf, withIntro } from "./newsletter.js";
-import { BRIEF, PICTURE_RULES, PictureOutSchema, linkRoom, toPicture } from "./social.js";
+import { PICTURE_RULES, PictureOutSchema, briefFor, linkRoom, toPicture } from "./social.js";
 import { problemText } from "./weeklyWriter.js";
 
 /** How often the server looks for posts you pressed Edit on. Short, because you're probably waiting for it. */
@@ -24,8 +24,10 @@ const TAGS = "hashtags: each one word with no spaces, like #sneakers.";
 const withHash = (tags: string[]) => tags.map((h) => (h.startsWith("#") ? h : `#${h}`));
 
 /** Asks Claude to redo one draft from your note. Links, products and the posting time aren't Claude's to change. */
-async function rewrite(client: Anthropic, item: QueueItem): Promise<{ content: Content; cantDo: string }> {
+async function rewrite(store: QueueStore, client: Anthropic, item: QueueItem): Promise<{ content: Content; cantDo: string }> {
   const { content } = item;
+  // The day it goes out where the business is; Supabase returns the time in UTC.
+  const brief = await briefFor(store, new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS.timezone }).format(new Date(item.scheduledFor)));
 
   async function ask<T extends z.ZodType>(schema: T, what: string, rules: string[], current: unknown): Promise<z.infer<T>> {
     const response = await client.beta.messages.parse({
@@ -34,7 +36,7 @@ async function rewrite(client: Anthropic, item: QueueItem): Promise<{ content: C
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default", // if this model declines, the API retries on a fallback model in the same call
       output_config: { effort: "medium", format: betaZodOutputFormat(schema) },
-      system: BRIEF,
+      system: brief,
       messages: [{
         role: "user",
         content: [
@@ -100,10 +102,10 @@ async function rewrite(client: Anthropic, item: QueueItem): Promise<{ content: C
 }
 
 /** One try at your note: the new version, or why there isn't one. */
-async function attempt(client: Anthropic | null, item: QueueItem): Promise<TransitionDetails> {
+async function attempt(store: QueueStore, client: Anthropic | null, item: QueueItem): Promise<TransitionDetails> {
   try {
     if (!client) throw new Error("The writer needs Supabase and ANTHROPIC_API_KEY.");
-    const { content, cantDo } = await rewrite(client, item);
+    const { content, cantDo } = await rewrite(store, client, item);
     return { redraft: await redraftOf(item, content), note: cantDo.trim() && `From the writer: ${cantDo.trim()}` };
   } catch (e) {
     const reason = problemText(e);
@@ -121,7 +123,7 @@ export async function redraftWaiting(store: QueueStore, client: Anthropic | null
   for (const item of await store.list({ status: "revising" })) {
     const key = `${item.id} ${item.updatedAt}`; // a later Edit on the same post is a new try
     try {
-      const result = finished.get(key) ?? await attempt(client, item);
+      const result = finished.get(key) ?? await attempt(store, client, item);
       finished.set(key, result);
       await store.transition(item.id, "pending", "agent", result);
       finished.delete(key);

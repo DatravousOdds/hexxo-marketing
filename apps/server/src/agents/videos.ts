@@ -3,7 +3,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { DAYS, type Business, type QueueItem } from "@hexxo/shared";
 import type { QueueStore } from "../store/queueStore.js";
-import { BRIEF, addDays, localTime } from "./social.js";
+import { addDays, briefFor, localTime } from "./social.js";
 
 // shortcut: fixed here, like the newsletter's day; move into business.json when a business needs other days.
 export const VIDEO_DAYS: ReadonlyArray<(typeof DAYS)[number]> = ["Tuesday", "Friday"];
@@ -34,13 +34,13 @@ export async function draftVideoWeek(store: QueueStore, client: Anthropic, weekO
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default", // if this model declines, the API retries on a fallback model in the same call
     output_config: { effort: "medium", format: betaZodOutputFormat(ScriptsSchema) },
-    system: BRIEF,
+    system: await briefFor(store, slots[0]!.date),
     messages: [{
       role: "user",
       content: [
         `This time you're writing short video scripts for ${business.name}'s TikTok and Instagram Reels, not a text post. The same facts, voice and rules apply.`,
         `The owner films each one alone on a phone, 15 to 45 seconds long. Write one script per slot:`,
-        ...slots.map((s) => `- Slot ${s.slot}: ${s.day}`),
+        ...slots.map((s) => `- Slot ${s.slot}: ${s.day}, ${s.date}`),
         ``,
         `For each script:`,
         `- hook: the first line, said or shown in the first 2 seconds.`,
