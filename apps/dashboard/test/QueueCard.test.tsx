@@ -143,3 +143,46 @@ test("an Instagram post shows its picture, with your sign-in sent, and a downloa
   expect(screen.queryByRole("img")).toBeNull();
   vi.unstubAllGlobals();
 });
+
+// happy-dom doesn't lay out text, so these say how tall the text is and stand in for the browser reporting its size.
+function textHeight(full: number) {
+  vi.stubGlobal("ResizeObserver", class {
+    cb: () => void;
+    constructor(cb: () => void) { this.cb = cb; }
+    observe() { this.cb(); }
+    disconnect() {}
+  });
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(full);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(Math.min(full, 240));
+}
+
+test("a long message shows 12 lines, and View all opens the rest", () => {
+  textHeight(900);
+  render(<QueueCard item={post()} onMove={vi.fn()} />);
+  const body = screen.getByText(/New drops Friday/);
+  expect(body.className).toContain("max-h-60");
+  expect(button("View all").getAttribute("aria-expanded")).toBe("false");
+
+  fireEvent.click(button("View all"));
+  expect(body.className).not.toContain("max-h-60");
+  expect(button("Show less").getAttribute("aria-expanded")).toBe("true");
+
+  fireEvent.click(button("Show less"));
+  expect(body.className).toContain("max-h-60");
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+test("a short message has no View all button", () => {
+  textHeight(40);
+  render(<QueueCard item={post()} onMove={vi.fn()} />);
+  expect(screen.queryByRole("button", { name: "View all" })).toBeNull();
+
+  // Exactly 12 lines at 14.5px text and 90% zoom measured 218px in a 217px box in Chrome: rounding, not more text.
+  cleanup();
+  textHeight(241);
+  render(<QueueCard item={post()} onMove={vi.fn()} />);
+  expect(screen.queryByRole("button", { name: "View all" })).toBeNull();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});

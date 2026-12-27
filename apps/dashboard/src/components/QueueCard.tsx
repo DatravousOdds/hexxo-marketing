@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { deliveryOf, type Kind, type QueueItem, type Status } from "@hexxo/shared";
 import { ownerActions, type Action } from "./actions";
 import { copyText, preview } from "./preview";
@@ -40,15 +40,29 @@ export function QueueCard({ item, onMove }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  const bodyRef = useRef<HTMLParagraphElement>(null);
 
   const p = preview(item.content);
   const actions = ownerActions(item.status);
+
+  // Whether the text runs past 12 lines depends on the card's width, so ask the browser, and again whenever the width changes.
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el || open) return; // opened, there's no limit to measure against
+    // +1: both heights are rounded, so at some zoom and font sizes exactly 12 lines read 1px over. Real overflow is a whole line.
+    const observer = new ResizeObserver(() => setLong(el.scrollHeight > el.clientHeight + 1));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [open, p.body]);
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(copyText(item.content));
       setCopied(true);
     } catch {
+      setOpen(true); // so "the text above" is all of it
       setError("Couldn't copy. Select the text above and copy it instead.");
     }
   }
@@ -94,7 +108,31 @@ export function QueueCard({ item, onMove }: Props) {
         )}
         <div className="min-w-0 flex-1 wrap-anywhere md:flex md:flex-col">
           {p.title && <h2 className="mt-3 text-sm font-semibold text-neutral-100">{p.title}</h2>}
-          <p className="mt-2 whitespace-pre-wrap md:first:mt-3 text-sm text-neutral-200">{p.body}</p>
+          {/* Closed, max-h-60 (240px) is 12 lines of text-sm. The rest is clipped, not removed, so screen readers still read it all. */}
+          <p
+            ref={bodyRef}
+            id={`body-${item.id}`}
+            className={`relative mt-2 whitespace-pre-wrap md:first:mt-3 text-sm text-neutral-200 ${open ? "" : "max-h-60 overflow-hidden"}`}
+          >
+            {p.body}
+            {long && !open && (
+              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-linear-to-b from-transparent to-neutral-900" />
+            )}
+          </p>
+          {long && (
+            <button
+              type="button"
+              onClick={() => setOpen(!open)}
+              aria-expanded={open}
+              aria-controls={`body-${item.id}`}
+              className={`mt-2 inline-flex min-h-11 self-start items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium ${TONE.neutral}`}
+            >
+              {open ? "Show less" : "View all"}
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`size-4 ${open ? "rotate-180" : ""}`}>
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+          )}
           {p.extra && <p className="mt-2 text-xs text-neutral-500">{p.extra}</p>}
 
           <p className="mt-3 text-xs text-neutral-500">
