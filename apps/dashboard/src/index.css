@@ -5,3 +5,62 @@ body {
   /* Long links and IDs have no spaces to wrap at; without this they run off the screen on phones. */
   overflow-wrap: break-word;
 }
+
+/* While the writer redoes a post, and when the new version arrives. */
+@property --thinking-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes thinking-orbit { to { --thinking-angle: 360deg; } }
+@keyframes thinking-glow { 50% { opacity: 1; } }
+@keyframes thinking-sweep { to { background-position: -50% 0; } }
+@keyframes thinking-twinkle { 50% { transform: scale(1.1) rotate(45deg); } }
+@keyframes reveal-word { from { opacity: 0; filter: blur(5px); color: var(--color-violet-300); } }
+
+/* Two backgrounds: the card's own colour inside, and a light that travels around under the see-through border. */
+.thinking-card {
+  position: relative;
+  border-color: transparent;
+  background:
+    linear-gradient(var(--color-neutral-900), var(--color-neutral-900)) padding-box,
+    conic-gradient(from var(--thinking-angle), var(--color-neutral-800) 40%, var(--color-sky-500) 64%, var(--color-violet-400) 83%, var(--color-neutral-100) 94%, var(--color-neutral-800)) border-box;
+  animation: thinking-orbit 4s linear infinite;
+}
+.thinking-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.45;
+  box-shadow: 0 0 36px rgb(142 81 255 / 0.38), 0 0 12px rgb(0 166 244 / 0.35);
+  animation: thinking-glow 2.4s ease-in-out infinite;
+}
+
+/* The light crosses the letters themselves. The base grey still reads at 4.5:1 on the card. */
+.thinking-text {
+  --base: #858585;
+  color: transparent;
+  background: linear-gradient(100deg, var(--base) 30%, var(--color-sky-400) 42%, var(--color-neutral-100) 50%, var(--color-violet-300) 58%, var(--base) 70%) 150% 0 / 200% 100%;
+  background-clip: text;
+  animation: thinking-sweep 2.4s linear infinite;
+}
+.thinking-label { --base: var(--color-violet-400); }
+
+.thinking-picture { position: relative; }
+.thinking-picture img { opacity: 0.5; }
+.thinking-picture::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgb(0 188 255 / 0.25) 42%, rgb(255 255 255 / 0.35) 50%, rgb(166 132 255 / 0.25) 58%, transparent 70%) 150% 0 / 200% 100%;
+  animation: thinking-sweep 2.4s linear infinite;
+}
+
+.thinking-spark { transform: scale(0.8); animation: thinking-twinkle 1.8s ease-in-out infinite; }
+.reveal-word { animation: reveal-word 0.5s ease-out backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .thinking-card, .thinking-card::before, .thinking-text, .thinking-picture::after, .thinking-spark, .reveal-word { animation: none; }
+}

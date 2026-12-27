@@ -7,10 +7,11 @@ type Props = {
   picture: Picture;
   version: string; // the item's fingerprint: a rewrite changes it, so the picture is drawn again
   fileName: string;
+  thinking: boolean; // the writer is redoing the post, and may change this picture too
 };
 
 /** The post's picture as it will look when posted, and a download for posting it yourself. */
-export function PostPicture({ id, picture, version, fileName }: Props) {
+export function PostPicture({ id, picture, version, fileName, thinking }: Props) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -31,7 +32,7 @@ export function PostPicture({ id, picture, version, fileName }: Props) {
 
   return (
     <figure className="mt-3 max-w-sm md:w-2/5 md:shrink-0">
-      <div className="aspect-[4/5] w-full overflow-hidden rounded-lg bg-neutral-800" aria-busy={!src && !failed}>
+      <div className={`aspect-[4/5] w-full overflow-hidden rounded-lg bg-neutral-800 ${thinking ? "thinking-picture" : ""}`} aria-busy={!src && !failed}>
         {src && <img src={src} alt={alt} className="h-full w-full object-cover" />}
       </div>
       {failed ? (

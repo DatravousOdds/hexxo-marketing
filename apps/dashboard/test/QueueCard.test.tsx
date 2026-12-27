@@ -113,11 +113,12 @@ test("a post being redone stays in To review, and the new version shows up by it
   let current = post({ status: "revising", editNote: "Make it shorter" });
   vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(String(url).includes("status") ? [] : [current])));
   render(<App />);
-  expect(await screen.findByText(/redoing this from your note: “Make it shorter”/)).toBeTruthy();
+  expect(await screen.findByText(/Your note: “Make it shorter”/)).toBeTruthy();
 
   current = post({ content: { kind: "post", caption: "New drops", hashtags: [] }, revision: 2 });
   await vi.advanceTimersByTimeAsync(10_000);
-  expect(await screen.findByText("New drops")).toBeTruthy();
+  // The card's text as a whole: the new version arrives in separate words.
+  await waitFor(() => expect(screen.getByRole("article").textContent).toContain("New drops"));
   expect(button("Approve")).toBeTruthy();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -185,4 +186,27 @@ test("a short message has no View all button", () => {
   expect(screen.queryByRole("button", { name: "View all" })).toBeNull();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+test("while the writer redoes a post, the card says so and shows your note", () => {
+  render(<QueueCard item={post({ status: "revising", editNote: "Shorter, please" })} onMove={async () => {}} />);
+  expect(screen.getByRole("status").textContent).toBe("Rewriting from your note…Your note: “Shorter, please”");
+  expect(screen.getByRole("article").className).toContain("thinking-card");
+});
+
+test("a new version is revealed word by word, whole and with its line breaks", () => {
+  const caption = `Fresh pairs\n\n${"word ".repeat(40)}end`;
+  const { container, rerender } = render(<QueueCard item={post({ status: "revising", editNote: "x" })} onMove={async () => {}} />);
+  rerender(<QueueCard item={post({ revision: 2, content: { kind: "post", caption, hashtags: [] } })} onMove={async () => {}} />);
+  const words = container.querySelectorAll(".reveal-word");
+  expect(words).toHaveLength(31); // 30 words, then the rest together
+  expect([...words].map((w) => w.textContent).join("")).toBe(caption);
+  expect(screen.getByRole("status").textContent).toBe("");
+});
+
+test("a failed rewrite comes back as the same version, so nothing is revealed", () => {
+  const { container, rerender } = render(<QueueCard item={post({ status: "revising", editNote: "x" })} onMove={async () => {}} />);
+  rerender(<QueueCard item={post({ lastError: "Couldn't rewrite it" })} onMove={async () => {}} />);
+  expect(container.querySelector(".reveal-word")).toBeNull();
+  expect(screen.getByRole("article").className).not.toContain("thinking-card");
 });
