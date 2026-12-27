@@ -51,7 +51,8 @@ export function QueueCard({ item, onMove }: Props) {
   useEffect(() => {
     const el = bodyRef.current;
     if (!el || open) return; // opened, there's no limit to measure against
-    const observer = new ResizeObserver(() => setLong(el.scrollHeight > el.clientHeight));
+    // +1: both heights are rounded, so at some zoom and font sizes exactly 12 lines read 1px over. Real overflow is a whole line.
+    const observer = new ResizeObserver(() => setLong(el.scrollHeight > el.clientHeight + 1));
     observer.observe(el);
     return () => observer.disconnect();
   }, [open, p.body]);

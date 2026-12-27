@@ -177,6 +177,12 @@ test("a short message has no View all button", () => {
   textHeight(40);
   render(<QueueCard item={post()} onMove={vi.fn()} />);
   expect(screen.queryByRole("button", { name: "View all" })).toBeNull();
+
+  // Exactly 12 lines at 14.5px text and 90% zoom measured 218px in a 217px box in Chrome: rounding, not more text.
+  cleanup();
+  textHeight(241);
+  render(<QueueCard item={post()} onMove={vi.fn()} />);
+  expect(screen.queryByRole("button", { name: "View all" })).toBeNull();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
