@@ -26,9 +26,9 @@ function fakeClaude(posts: Array<{ slot: number; caption: string; hashtags: stri
   return { client, requests };
 }
 const statement = { layout: "statement", theme: "red", label: "", headline: "0% fees in 2027", subline: "", points: ["stray"] };
-// Each comes with a picture, because any X post may be picked to have one. It's dropped from the text-only ones.
+// Each comes with a picture, because any post may be picked to have one. It's dropped from the text-only ones.
 const fivePosts = [1, 2, 3, 4, 5].map((slot) => ({ slot, caption: `Post ${slot}`, hashtags: ["#sneakers"], picture: statement }));
-// With one X or LinkedIn post in the week, a low roll makes it text-only and a high one gives it a picture.
+// With one non-Instagram post in the week, a low roll makes it text-only and a high one gives it a picture.
 const low = () => 0;
 const high = () => 0.9;
 
@@ -56,7 +56,7 @@ test("another business's settings reach the posts and the prompt", async () => {
   };
   const { client, requests } = fakeClaude([{ slot: 1, caption: "Hi", hashtags: [] }]);
 
-  const { saved } = await draftSocialWeek(new MemoryQueueStore(), client, "2026-11-29", acme);
+  const { saved } = await draftSocialWeek(new MemoryQueueStore(), client, "2026-11-29", acme, low);
 
   assert.equal(saved[0]!.scheduledFor, "2026-12-05T09:30:00+00:00");
   assert.match(String((saved[0]!.content as { link?: string }).link), /^https:\/\/acme\.test\/shop\/\?utm_source=threads&/);
@@ -161,7 +161,7 @@ test("an Instagram post whose picture breaks the rules, or that has none, is ski
 
 test("a week where no post was picked tells Claude every picture is null", async () => {
   const { client, requests } = fakeClaude(fivePosts);
-  await draftSocialWeek(new MemoryQueueStore(), client, "2026-11-29", { ...hexxo, weeklyPosts: [{ day: "Monday", channel: "x" }, { day: "Tuesday", channel: "threads" }] }, low);
+  await draftSocialWeek(new MemoryQueueStore(), client, "2026-11-29", { ...hexxo, weeklyPosts: [{ day: "Monday", channel: "x" }] }, low);
   assert.match(requests[0].messages[0].content, /Every post's picture is null/);
 });
 
@@ -188,19 +188,19 @@ test("a LinkedIn post picked for a picture is skipped if Claude gives none", asy
   assert.match(skipped[0]!, /Slot 1: this LinkedIn post needs a picture/);
 });
 
-test("half the X and LinkedIn posts get a picture, not always the same ones; Instagram always does, Threads never", () => {
-  const slots = ["x", "instagram", "threads", "linkedin", "x", "x"].map((channel, i) => ({ slot: i + 1, channel }));
+test("half the X, Threads and LinkedIn posts get a picture, not always the same ones; Instagram always does", () => {
+  const slots = ["x", "instagram", "threads", "linkedin", "x", "threads", "x"].map((channel, i) => ({ slot: i + 1, channel }));
   const picks = new Set<string>();
   for (let week = 0; week < 200; week++) {
     const pictured = pickPictured(slots);
-    assert.ok(pictured.has(2) && !pictured.has(3));
-    assert.equal(pictured.size, 3); // Instagram, plus 2 of the 4 mixed ones
+    assert.ok(pictured.has(2));
+    assert.equal(pictured.size, 4); // Instagram, plus 3 of the other 6
     picks.add([...pictured].sort().join());
   }
   assert.ok(picks.size > 1);
 });
 
-test("a lone X or LinkedIn post has a picture some weeks and not others", () => {
+test("a lone post has a picture some weeks and not others", () => {
   assert.equal(pickPictured([{ slot: 1, channel: "linkedin" }], low).size, 0);
   assert.equal(pickPictured([{ slot: 1, channel: "linkedin" }], high).size, 1);
 });
