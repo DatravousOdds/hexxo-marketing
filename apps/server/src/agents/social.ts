@@ -59,13 +59,26 @@ export const toPicture = (p: z.infer<typeof PictureOutSchema>): z.output<typeof 
 /** How each network is named to Claude. Keyed by the plan's list, so a new network can't be left unnamed. */
 const CHANNEL_NAME: Record<Business["weeklyPosts"][number]["channel"], string> = { x: "X", threads: "Threads", instagram: "Instagram", linkedin: "LinkedIn" };
 
-/** The networks whose posts come with a picture Claude designs. */
-const PICTURED: ReadonlySet<string> = new Set(["instagram", "linkedin"]);
+/** The networks where some posts get a picture and some don't, so the feed doesn't look the same every time. */
+// shortcut: Threads stays text-only until its pictures have a public link; add it here once threads.ts can send one.
+const MIXED: ReadonlySet<string> = new Set(["x", "linkedin"]);
+
+/**
+ * Which slots get a picture this week: every Instagram one (it won't take a post without), and a
+ * random half of the mixed ones. Half of the group, not a coin flip per post, so two or more posts
+ * never all look alike. The random part rounds an odd group up or down, so a lone post is a coin flip.
+ */
+export function pickPictured(slots: { slot: number; channel: string }[], random: () => number = Math.random): Set<number> {
+  const mixed = slots.filter((s) => MIXED.has(s.channel))
+    .map((s) => ({ slot: s.slot, order: random() })).sort((a, b) => a.order - b.order);
+  const half = Math.floor(mixed.length / 2 + random());
+  return new Set([...slots.filter((s) => s.channel === "instagram"), ...mixed.slice(0, half)].map((s) => s.slot));
+}
 
 const PostsSchema = z.object({
   posts: z.array(z.object({
     slot: z.number(), caption: z.string(), hashtags: z.array(z.string()),
-    picture: PictureOutSchema.nullable(), // Instagram and LinkedIn only
+    picture: PictureOutSchema.nullable(), // null on a text-only post
   })),
 });
 
@@ -112,7 +125,7 @@ export function nextSunday(now: Date, timeZone: string): string {
  * drafts for the owner. Each post goes through addDraft, the same checks as
  * any agent's draft, so one bad post is skipped rather than saved.
  */
-export async function draftSocialWeek(store: QueueStore, client: Anthropic, weekOf: string, business: Business) {
+export async function draftSocialWeek(store: QueueStore, client: Anthropic, weekOf: string, business: Business, random = Math.random) {
   const existing = (await store.list({ weekOf })).filter((i) => i.agent === "social" && i.status !== "rejected");
   if (existing.length > 0) {
     throw new Error(`The week of ${weekOf} already has ${existing.length} social drafts. Reject them to draft again.`);
@@ -123,6 +136,7 @@ export async function draftSocialWeek(store: QueueStore, client: Anthropic, week
     const link = trackedLink(business.website, p.channel, weekOf);
     return { slot: i + 1, channel: p.channel, date, link, maxChars: CAPTION_LIMITS[p.channel]! - linkRoom(p.channel, link) };
   });
+  const pictured = pickPictured(slots, random);
   const dayName = (date: string) =>
     new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "short", day: "numeric" });
 
@@ -137,10 +151,10 @@ export async function draftSocialWeek(store: QueueStore, client: Anthropic, week
       role: "user",
       content: [
         `Write this week's posts for ${business.name}, one per slot:`,
-        ...slots.map((s) => `- Slot ${s.slot}: ${CHANNEL_NAME[s.channel]}, ${dayName(s.date)}. Caption plus hashtags at most ${s.maxChars} characters.`),
+        ...slots.map((s) => `- Slot ${s.slot}: ${CHANNEL_NAME[s.channel]}, ${dayName(s.date)}. Caption plus hashtags at most ${s.maxChars} characters. ${pictured.has(s.slot) ? "With a picture" : "Text only"}.`),
         ``,
-        ...(slots.some((s) => PICTURED.has(s.channel))
-          ? [`Every Instagram and LinkedIn post needs a picture; every other post's picture is null.`, ...PICTURE_RULES, ``]
+        ...(pictured.size > 0
+          ? [`Every slot marked "With a picture" needs one that fits its caption. On a "Text only" slot, picture is null and the caption stands on its own.`, ...PICTURE_RULES, ``]
           : [`Every post's picture is null.`, ``]),
         `Use a different angle for each post. Give each post 0 to 3 hashtags, each one word with no spaces, like #sneakers.`,
         `Leave links out of the captions: a link to ${business.website} is added to every post automatically.`,
@@ -161,8 +175,8 @@ export async function draftSocialWeek(store: QueueStore, client: Anthropic, week
       skipped.push(`Slot ${s.slot}: Claude didn't write it`);
       continue;
     }
-    if (PICTURED.has(s.channel) && !post.picture) { // Edit can only change a picture that's there, so none means skip
-      skipped.push(`Slot ${s.slot}: a ${CHANNEL_NAME[s.channel]} post needs a picture, and Claude didn't make one`);
+    if (pictured.has(s.slot) && !post.picture) { // Edit can only change a picture that's there, so none means skip
+      skipped.push(`Slot ${s.slot}: this ${CHANNEL_NAME[s.channel]} post needs a picture, and Claude didn't make one`);
       continue;
     }
     try {
@@ -172,7 +186,7 @@ export async function draftSocialWeek(store: QueueStore, client: Anthropic, week
           // Claude sometimes leaves off the "#"; a tag without it would be pasted as a plain word.
           kind: "post", caption: post.caption, hashtags: post.hashtags.map((h) => (h.startsWith("#") ? h : `#${h}`)),
           link: s.link,
-          ...(PICTURED.has(s.channel) && post.picture && { picture: toPicture(post.picture) }),
+          ...(pictured.has(s.slot) && post.picture && { picture: toPicture(post.picture) }),
         },
       }));
     } catch (e) {

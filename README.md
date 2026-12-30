@@ -18,7 +18,7 @@ npm run dev:server     # http://localhost:4000/health
 npm run dev:dashboard  # http://localhost:5173 (proxies /api to the server)
 npm run typecheck      # strict TypeScript across all three parts
 npm test               # shared, server and dashboard tests
-npm run draft:social   # AI writer, by hand: drafts next week's X, Threads, Instagram and LinkedIn posts (Instagram and LinkedIn ones with their picture). The server also runs it every Sunday (needs ANTHROPIC_API_KEY + Supabase)
+npm run draft:social   # AI writer, by hand: drafts next week's X, Threads, Instagram and LinkedIn posts (Instagram always with a picture, X and LinkedIn about half the time). The server also runs it every Sunday (needs ANTHROPIC_API_KEY + Supabase)
 npm run draft:videos   # by hand: drafts next week's two video scripts (Tuesday and Friday, 7pm). The server also runs it every Sunday
 npm run draft:newsletter # by hand: drafts Thursday's newsletter from the store's new listings. The server also runs it every Wednesday (also needs STORE_FIREBASE_* and EMAIL_POSTAL_ADDRESS)
 ```
@@ -49,7 +49,7 @@ Real posting stays off until you set `PUBLISH_LIVE` to `true` in Render (type `f
 
 Enable Community Management API access for the LinkedIn app with `w_organization_social` and `rw_organization_admin`. In Auth, register the dashboard URL followed by `/api/linkedin/callback`. Set `LINKEDIN_CLIENT_ID` and `LINKEDIN_CLIENT_SECRET` in Render. Connect from the dashboard as the page administrator. If you manage multiple pages, set `LINKEDIN_ORGANIZATION_ID` to the numeric Hexxo page ID before connecting.
 
-The weekly writer drafts a Tuesday post with a picture. With live posting on, only approved posts publish at their scheduled time. Reconnect before the expiration date shown on the dashboard.
+The weekly writer drafts a Tuesday post, some weeks with a picture and some without. With live posting on, only approved posts publish at their scheduled time. Reconnect before the expiration date shown on the dashboard.
 
 ## Guides for your site
 
