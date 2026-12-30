@@ -19,6 +19,7 @@ import { currentLinkedInLine, linkedinLogin } from "./linkedinLogin.js";
 import { LIVE, realSender, sendFake } from "./publish/senders.js";
 import { linkedinSender } from "./publish/linkedin.js";
 import { threadsSender } from "./publish/threads.js";
+import { supabasePictures, type SavePicture } from "./publish/postPictures.js";
 import { siteSender } from "./publish/site.js";
 import { liveGuides } from "./routes/guides.js";
 import { resendSender } from "./publish/email.js";
@@ -47,6 +48,7 @@ const threadsRedirect = `${dashboardUrl}/api/threads/callback`;
 const linkedinRedirect = `${dashboardUrl}/api/linkedin/callback`;
 let store: QueueStore;
 let connections: ConnectionStore | null = null;
+let savePicture: SavePicture | null = null;
 let threads: ReturnType<typeof threadsLogin> | null = null;
 const organizationId = process.env.LINKEDIN_ORGANIZATION_ID;
 let linkedin: ReturnType<typeof linkedinLogin> | null = null;
@@ -66,6 +68,7 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
   login.push(requireOwner(OWNER_EMAIL, supabaseEmailForToken(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)));
   console.log("Queue: saved in Supabase. Login: owner only");
   connections = new SupabaseConnectionStore(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+  savePicture = supabasePictures(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
   const { THREADS_APP_ID, THREADS_APP_SECRET } = process.env;
   if (THREADS_APP_ID && THREADS_APP_SECRET) {
     threads = threadsLogin({ appId: THREADS_APP_ID, appSecret: THREADS_APP_SECRET, redirectUri: threadsRedirect }, connections);
@@ -105,9 +108,9 @@ for (const w of writers) console.log(`${w.name}: ${w.on ? "on" : "off"}. ${w.det
 // Newsletters go out through Resend with both settings. EMAIL_FROM must be on a domain you verified in Resend.
 const { RESEND_API_KEY, EMAIL_FROM } = process.env;
 const emailSender = RESEND_API_KEY && EMAIL_FROM ? { email: resendSender(RESEND_API_KEY, EMAIL_FROM) } : {};
-const channels = connections && LIVE ? {
+const channels = connections && savePicture && LIVE ? {
   ...(linkedin && { linkedin: linkedinSender(connections, organizationId) }),
-  threads: threadsSender(connections),
+  threads: threadsSender(connections, savePicture),
   site: siteSender(BUSINESS.website),
   ...emailSender,
 } : {};

@@ -59,17 +59,14 @@ export const toPicture = (p: z.infer<typeof PictureOutSchema>): z.output<typeof 
 /** How each network is named to Claude. Keyed by the plan's list, so a new network can't be left unnamed. */
 const CHANNEL_NAME: Record<Business["weeklyPosts"][number]["channel"], string> = { x: "X", threads: "Threads", instagram: "Instagram", linkedin: "LinkedIn" };
 
-/** The networks where some posts get a picture and some don't, so the feed doesn't look the same every time. */
-// shortcut: Threads stays text-only until its pictures have a public link; add it here once threads.ts can send one.
-const MIXED: ReadonlySet<string> = new Set(["x", "linkedin"]);
-
 /**
  * Which slots get a picture this week: every Instagram one (it won't take a post without), and a
- * random half of the mixed ones. Half of the group, not a coin flip per post, so two or more posts
- * never all look alike. The random part rounds an odd group up or down, so a lone post is a coin flip.
+ * random half of the rest, so the feeds don't look the same every time. Half of the group, not a
+ * coin flip per post, so two or more posts never all look alike. The random part rounds an odd
+ * group up or down, so a lone post is a coin flip.
  */
 export function pickPictured(slots: { slot: number; channel: string }[], random: () => number = Math.random): Set<number> {
-  const mixed = slots.filter((s) => MIXED.has(s.channel))
+  const mixed = slots.filter((s) => s.channel !== "instagram")
     .map((s) => ({ slot: s.slot, order: random() })).sort((a, b) => a.order - b.order);
   const half = Math.floor(mixed.length / 2 + random());
   return new Set([...slots.filter((s) => s.channel === "instagram"), ...mixed.slice(0, half)].map((s) => s.slot));

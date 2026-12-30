@@ -1,5 +1,7 @@
 import { CAPTION_LIMITS, postText } from "@hexxo/shared";
 import type { ConnectionStore } from "../connections.js";
+import { makePicture } from "../picture.js";
+import type { SavePicture } from "./postPictures.js";
 import { PostByHand, SendRefused, type Sender } from "./senders.js";
 
 const API = "https://graph.threads.com/v1.0";
@@ -28,10 +30,10 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * a "not sure", and comes to you to check, so it can never go out twice.
  */
 export function threadsSender(
-  connections: ConnectionStore, fetchFn: typeof fetch = fetch, wait = pause, now: () => number = Date.now,
+  connections: ConnectionStore, savePicture: SavePicture, fetchFn: typeof fetch = fetch, wait = pause, now: () => number = Date.now,
 ): Sender {
   return async (item, signal) => {
-    if (item.content.kind !== "post") throw new PostByHand("Only text posts go to Threads by themselves. Post this one yourself, then press Mark posted.");
+    if (item.content.kind !== "post") throw new PostByHand("Only posts go to Threads by themselves. Post this one yourself, then press Mark posted.");
     const text = postText(item.content);
     const limit = CAPTION_LIMITS.threads!;
     if (text.length > limit) {
@@ -43,11 +45,17 @@ export function threadsSender(
     }
     const token = account.accessToken;
 
-    // 1. Prepare it, then wait as Meta asks. Nothing is public yet.
+    // 1. Prepare it, then wait as Meta asks. The post isn't public yet.
+    // Threads fetches the picture from a public link. If that fails, the post fails: never silently drop an approved picture.
     let containerId: string;
     try {
+      const { picture } = item.content;
+      const media: Record<string, string> = picture ? {
+        media_type: "IMAGE", image_url: await savePicture(await makePicture(picture)),
+        alt_text: [picture.headline, picture.subline, ...(picture.points ?? [])].filter(Boolean).join(". "),
+      } : { media_type: "TEXT" };
       const res = await fetchFn(`${API}/${account.accountId}/threads`, {
-        method: "POST", signal, body: new URLSearchParams({ media_type: "TEXT", text, access_token: token }),
+        method: "POST", signal, body: new URLSearchParams({ ...media, text, access_token: token }),
       });
       if (!res.ok) throw new Error(await reasonOf(res));
       ({ id: containerId } = (await res.json()) as { id: string });
