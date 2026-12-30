@@ -3,7 +3,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { DAYS, type Business } from "@hexxo/shared";
 import type { QueueStore } from "../store/queueStore.js";
-import { BRIEF, addDays, localTime, trackedLink } from "./social.js";
+import { addDays, briefFor, localTime, trackedLink } from "./social.js";
 import type { Listing, weeklyHighlights } from "./storeListings.js";
 import { UNSUBSCRIBE_LINK } from "../publish/email.js";
 import { hasIntro, money, newsletterHtml, title, withWords } from "./newsletterHtml.js";
@@ -93,7 +93,7 @@ export async function draftNewsletter(
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default", // if this model declines, the API retries on a fallback model in the same call
     output_config: { effort: "medium", format: betaZodOutputFormat(WordsSchema) },
-    system: BRIEF,
+    system: await briefFor(store, sendDate),
     messages: [{
       role: "user",
       content: [

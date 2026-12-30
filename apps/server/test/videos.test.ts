@@ -41,7 +41,7 @@ test("saves two pending TikTok scripts, Tuesday and Friday at 7pm, with no video
     kind: "clip", hook: "Hook 1", shots: ["Close-up of the tag", "Stitching"], onScreenText: ["Step 1"],
     caption: "Video 1", hashtags: ["#sneakertok"], aiGenerated: false,
   });
-  assert.match(requests[0].messages[0].content, /- Slot 1: Tuesday\n- Slot 2: Friday/);
+  assert.match(requests[0].messages[0].content, /- Slot 1: Tuesday, 2026-12-01\n- Slot 2: Friday, 2026-12-04/);
 });
 
 test("a script that breaks the rules is skipped; the other is saved", async () => {

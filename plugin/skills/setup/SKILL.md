@@ -55,9 +55,11 @@ Run `npm test -w @hexxo/shared`. When the settings are wrong, the failure names 
 
 Rewrite `apps/server/src/agents/socialBrief.md` for their business. Keep the current file's shape: the two opening paragraphs (every post is a draft the owner approves; the brief is background the posts never mention) with the business name swapped in, then the sections About, Voice, Never, Angles to rotate through, and Guide topics, filled from step 2.
 
-Show the developer the whole brief and apply their edits.
+Keep the `{{facts}}` line in About: the server fills it in from the `business_facts` table. What the business is, what's live and any offers go there, not in the brief. In `supabase/migrations/20261227120000_business_facts.sql`, replace Hexxo's rows in the `insert` with theirs, one fact per row, and give every offer its end date as `last_day`. Do this before they run the migrations in step 6a.
 
-**Done when** the developer approves the brief as written.
+Show the developer the whole brief and the facts, and apply their edits.
+
+**Done when** the developer approves the brief and the facts as written.
 
 ## 5. Try it on this machine
 

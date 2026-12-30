@@ -4,7 +4,7 @@ import { z } from "zod";
 import { DAYS, type Business, type Content, type QueueItem } from "@hexxo/shared";
 import type { QueueStore } from "../store/queueStore.js";
 import { escape } from "./newsletterHtml.js";
-import { BRIEF, addDays, localTime } from "./social.js";
+import { addDays, briefFor, localTime } from "./social.js";
 
 // shortcut: fixed here, like the newsletter's day. Saturday gives you all week to read it: it's longer than a post.
 export const GUIDE_DAY: (typeof DAYS)[number] = "Saturday";
@@ -50,13 +50,14 @@ export function guideContent(path: string, { title, metaDescription, intro, sect
 export async function draftGuide(store: QueueStore, client: Anthropic, weekOf: string, business: Business): Promise<QueueItem> {
   const pages = (await store.list({ kind: "page" })).flatMap((i) => (i.content.kind === "page" && i.status !== "expired" ? [i.content] : []));
 
+  const date = addDays(weekOf, DAYS.indexOf(GUIDE_DAY) + 1);
   const response = await client.beta.messages.parse({
     model: "claude-opus-5-5",
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default", // if this model declines, the API retries on a fallback model in the same call
     output_config: { effort: "medium", format: betaZodOutputFormat(GuideSchema.extend({ slug: z.string() })) },
-    system: BRIEF,
+    system: await briefFor(store, date),
     messages: [{
       role: "user",
       content: [
@@ -82,7 +83,7 @@ export async function draftGuide(store: QueueStore, client: Anthropic, weekOf: s
 
   return store.addDraft({
     weekOf, agent: "seo_geo", channel: "site",
-    scheduledFor: localTime(addDays(weekOf, DAYS.indexOf(GUIDE_DAY) + 1), GUIDE_TIME, business.timezone),
+    scheduledFor: localTime(date, GUIDE_TIME, business.timezone),
     content: guideContent(path, words),
   });
 }
