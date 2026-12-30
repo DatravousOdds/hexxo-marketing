@@ -96,7 +96,7 @@ export default function App() {
         {!items && !error && <p className="text-sm text-neutral-500">Loading…</p>}
         {items && visible.length === 0 && (
           <p className="rounded-lg border border-dashed border-neutral-800 p-6 text-center text-sm text-neutral-500">
-            {tab === "review" ? "All caught up. Nothing waiting for you." : "Nothing here yet."}
+            {tab === "review" ? "No posts to review." : "Nothing here yet."}
           </p>
         )}
         {visible.map((item) => <QueueCard key={item.id} item={item} onMove={onMove} />)}

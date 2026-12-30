@@ -14,7 +14,7 @@ test("shows which writers are on, and what's missing for one that's off", () => 
     { name: "Posts", on: true, detail: "Writes next week's posts every Sunday.", problem: null, connectPath: null },
     { name: "Newsletter", on: false, detail: "Add STORE_FIREBASE_API_KEY in Render > Environment to turn it on.", problem: null, connectPath: null },
   ]} />);
-  const [posts, newsletter] = screen.getAllByRole("listitem");
+  const [newsletter, posts] = screen.getAllByRole("listitem"); // what needs you comes first
   expect(posts!.textContent).toBe("● Posts: on. Writes next week's posts every Sunday.");
   expect(newsletter!.textContent).toBe("○ Newsletter: off. Add STORE_FIREBASE_API_KEY in Render > Environment to turn it on.");
   expect(newsletter!.className).toContain("text-amber-300"); // stands out from the ones that are on
@@ -47,4 +47,29 @@ test("once connected, the button offers to connect again; lines without one have
     { name: "Posts", on: true, detail: "Writes next week's posts every Sunday.", problem: null, connectPath: null },
   ]} />);
   expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Connect again"]);
+});
+
+test("everything fine folds into one line, closed, with the networks' logos", () => {
+  const { container } = render(<Writers writers={[
+    { name: "Posts", on: true, detail: "Writes next week's posts every Sunday.", problem: null, connectPath: null },
+    { name: "Threads", on: true, detail: "Connected until Jan 31.", problem: null, connectPath: "/threads/connect" },
+  ]} />);
+  expect(container.querySelector("details")!.open).toBe(false);
+  expect(container.querySelector("summary")!.textContent).toBe("Everything's running");
+  expect(container.querySelectorAll("summary span[aria-hidden] svg")).toHaveLength(1); // Threads has a logo, Posts doesn't
+  expect(screen.queryByRole("heading")).toBeNull();
+});
+
+test("what needs you stays outside the fold, even if it's on but failing", () => {
+  const { container } = render(<Writers writers={[
+    { name: "Posts", on: true, detail: "Writes posts.", problem: { at: "2026-12-06T06:05:00.000Z", message: "Claude rejected the API key." }, connectPath: null },
+    { name: "Videos", on: true, detail: "Writes scripts.", problem: null, connectPath: null },
+    { name: "LinkedIn", on: false, detail: "Not connected.", problem: null, connectPath: "/linkedin/connect" },
+  ]} />);
+  expect(screen.getByRole("heading").textContent).toBe("2 things need you");
+  expect(container.querySelector("summary")!.textContent).toBe("1 running fine");
+  const folded = container.querySelector("details")!.textContent;
+  expect(folded).toContain("Videos: on.");
+  expect(folded).not.toContain("Posts");
+  expect(folded).not.toContain("LinkedIn");
 });
